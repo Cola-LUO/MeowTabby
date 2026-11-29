@@ -31,6 +31,7 @@ export interface ClusterLayoutTarget {
   width: number
   baseFontSize: number
   lineHeight?: number
+  singleLine?: boolean
 }
 
 export interface Unit {
@@ -62,6 +63,7 @@ function targetOf(cluster: BlockCluster): ClusterLayoutTarget {
     width: cluster.geo.w,
     baseFontSize: cluster.fontSize,
     lineHeight: cluster.lineHeight,
+    singleLine: cluster.singleLine,
   }
 }
 

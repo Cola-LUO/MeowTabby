@@ -55,10 +55,15 @@ export interface FitResult {
 
 /** 盒在该档位下能写几行（**至少 1 行**：原文单行段 h≈10 < 行高 11.7，不夹会算出 0 行） */
 function rowsAvailable(box: PartBox, scale: number): number {
-  return Math.max(
-    1,
-    Math.floor(box.availHeight / (box.fontSize * scale * (box.lineHeight ?? LINE_HEIGHT))),
-  )
+  const fs = box.fontSize * scale
+  const lh = box.lineHeight ?? LINE_HEIGHT
+  const step = fs * lh
+  if (!(step > 0)) return 1
+  const raw =
+    lh > 1
+      ? 1 + Math.floor((box.availHeight - fs + 1e-9) / step)
+      : Math.floor((box.availHeight + 1e-9) / step)
+  return Math.max(1, raw)
 }
 
 /** 该盒在档位 scale 下能容纳的字符数：二分最长前缀使折行数 ≤ 可用行数

@@ -29,7 +29,10 @@ export function FeaturesNav() {
             >
               <PdfIcon className="size-4 [&>path:last-child]:stroke-current [&>path:last-child]:stroke-[6]" />
               <span>{i18n.t("options.tools.pdfTranslate")}</span>
-              <NewBadge size="sm" className="-ml-1 -translate-y-1 bg-[#FFA72B] text-[#3D2500]" />
+              <NewBadge
+                size="sm"
+                className="-ml-1 -translate-y-1 bg-transparent bg-[linear-gradient(135deg,#FFC44D_0%,#FFA01A_100%)] text-[#262629]"
+              />
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>

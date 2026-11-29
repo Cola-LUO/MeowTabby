@@ -1,11 +1,12 @@
 import type { BillingSession } from "@/utils/billing/types"
 import { IconArrowUpRight } from "@tabler/icons-react"
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import meowLogo from "@/assets/icons/meowtabby.png?url&no-inline"
 import { Button } from "@/components/ui/base-ui/button"
 import { Input } from "@/components/ui/base-ui/input"
 import { Label } from "@/components/ui/base-ui/label"
+import { useBillingSession } from "@/hooks/use-billing-session"
 import { formatBalanceAsPoints } from "@/utils/billing/points"
 import {
   billingForgotPassword,
@@ -17,12 +18,7 @@ import {
   billingResetPassword,
   billingVerifyCode,
 } from "@/utils/billing/rest"
-import {
-  clearBillingSession,
-  getBillingSession,
-  onBillingSessionChanged,
-  setBillingSession,
-} from "@/utils/billing/session"
+import { clearBillingSession, setBillingSession } from "@/utils/billing/session"
 import { i18n } from "@/utils/i18n"
 import { logger } from "@/utils/logger"
 import { ConfigSection } from "../../components/config-section"
@@ -601,7 +597,6 @@ function AccountOverview({ session }: { session: BillingSession }) {
 
   return (
     <ConfigSection id="billing-account-overview" title={i18n.t("billing.account.title")}>
-      <h3 className="text-2xl font-medium">{i18n.t("billing.account.infoTitle")}</h3>
       <div className="grid max-w-sm gap-2 text-sm">
         <div className="flex justify-between gap-4">
           <span className="text-muted-foreground">{i18n.t("billing.login.email")}</span>
@@ -658,34 +653,19 @@ function AccountOverview({ session }: { session: BillingSession }) {
 }
 
 export function AccountPage() {
-  const [session, setSession] = useState<BillingSession | null>(null)
-  const [sessionLoading, setSessionLoading] = useState(true)
-
-  useEffect(() => {
-    let active = true
-    void getBillingSession().then((value) => {
-      if (!active) return
-      setSession(value)
-      setSessionLoading(false)
-    })
-    const unwatch = onBillingSessionChanged((value) => {
-      setSession(value)
-    })
-    return () => {
-      active = false
-      unwatch()
-    }
-  }, [])
+  const { session, setSession, sessionLoading } = useBillingSession()
 
   if (sessionLoading) {
     return null
   }
 
+  const accountTitle = i18n.t(session ? "billing.account.infoTitle" : "options.account.title")
+
   return (
     <PageLayout
       title={
         <span className="flex flex-wrap items-center justify-between gap-4">
-          <span>{i18n.t("options.account.title")}</span>
+          <span>{accountTitle}</span>
           <a
             className="group inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1.5 text-xs leading-4 font-medium text-foreground shadow-xs transition-all hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-accent/80"
             href="https://netxmeow.top/meowtabby/"

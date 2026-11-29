@@ -1,5 +1,6 @@
 import type { PageTypography } from "./page-typography"
 import type { PageHost } from "./pagehost"
+import type { PdfTextItem } from "@/modules/pdf-core/pdf/text-items"
 import { rendersText, type AssignedBlock, type Paragraph } from "@/modules/pdf-core/assign/assign"
 import { splitByRatio } from "../translate/sentence-split"
 
@@ -15,6 +16,13 @@ export interface BlockCluster {
   /** 盒内基准字号（CSS px），即写入 `font-size` 的值 */
   fontSize: number
   lineHeight?: number
+  /** 原文簇是否为严格单行（仅单段且 lineCount === 1） */
+  singleLine?: boolean
+}
+
+export interface RenderLayoutContext {
+  items?: readonly PdfTextItem[]
+  pageWu?: number
 }
 
 export interface BlockView {
@@ -116,6 +124,116 @@ export function clusterParas(paras: Paragraph[]): number[][] {
   return out
 }
 
+const RIGHT_GAP = 4
+const MIN_COL_WIDTH = 60
+const LOCAL_PEER_BAND = 160
+
+/** 将严格单行簇盒向右安全扩宽至同栏右缘，避开右侧段落、keep/skip 区及原页文字项。 */
+export function expandSingleLineBox(
+  box: DisplayBox,
+  para: Paragraph,
+  block: AssignedBlock,
+  blocks: readonly AssignedBlock[],
+  ctx?: RenderLayoutContext,
+): DisplayBox {
+  const boxRight = box.x + box.w
+  const bandBottom = box.y - 2
+  const bandTop = box.y + box.h
+
+  const rightBlocks: Array<{ l: number; r: number; bot: number; top: number }> = []
+  for (const b of blocks) {
+    if (b === block) continue
+    let l = Infinity
+    let r = -Infinity
+    let bot = Infinity
+    let top = -Infinity
+    if (b.behavior === "keep" && b.region) {
+      l = Math.min(b.region.x1, b.region.x2)
+      r = Math.max(b.region.x1, b.region.x2)
+      bot = Math.min(b.region.y1, b.region.y2)
+      top = Math.max(b.region.y1, b.region.y2)
+    } else if (rendersText(b) && b.paras.length > 0) {
+      for (const p of b.paras) {
+        l = Math.min(l, p.x)
+        r = Math.max(r, p.x + p.w)
+        bot = Math.min(bot, p.y)
+        top = Math.max(top, p.y + p.h)
+      }
+    } else {
+      continue
+    }
+    if (l >= boxRight + 8 && r - l >= MIN_COL_WIDTH) {
+      rightBlocks.push({ l, r, bot, top })
+    }
+  }
+
+  const crossesRightBlock = (candRight: number, spanBot: number, spanTop: number): boolean =>
+    rightBlocks.some((q) => candRight > q.l + 4 && q.top > spanBot - 12 && q.bot < spanTop + 12)
+
+  const maxIndent = Math.max(28, box.h * 2.5)
+  const isTitle = block.region?.className === "title"
+  const alignsLeft = (leftEdge: number): boolean =>
+    isTitle ? leftEdge <= box.x + maxIndent : Math.abs(leftEdge - box.x) <= maxIndent
+
+  const localPeers: number[] = []
+  const farPeers: number[] = []
+  for (const b of blocks) {
+    if (!rendersText(b)) continue
+    for (const p of b.paras) {
+      if (p === para) continue
+      const pRight = p.x + p.w
+      if (pRight <= boxRight || !alignsLeft(p.x)) continue
+      if (crossesRightBlock(pRight, Math.min(box.y, p.y), Math.max(box.y + box.h, p.y + p.h))) {
+        continue
+      }
+      const vDist = Math.max(0, box.y - (p.y + p.h), p.y - (box.y + box.h))
+      if (vDist <= LOCAL_PEER_BAND) localPeers.push(pRight)
+      else farPeers.push(pRight)
+    }
+  }
+  if (block.behavior === "translate" && block.region) {
+    const rL = Math.min(block.region.x1, block.region.x2)
+    const rR = Math.max(block.region.x1, block.region.x2)
+    if (rR > boxRight && alignsLeft(rL) && !crossesRightBlock(rR, box.y, box.y + box.h)) {
+      localPeers.push(rR)
+    }
+  }
+
+  const peers = localPeers.length > 0 ? localPeers : farPeers
+  const targetRight = peers.length > 0 ? Math.max(boxRight, ...peers) : boxRight
+  if (targetRight <= boxRight) return box
+
+  let hardRight = ctx?.pageWu && ctx.pageWu > 0 ? ctx.pageWu : Infinity
+  for (const b of blocks) {
+    if (rendersText(b)) {
+      for (const p of b.paras) {
+        if (p === para) continue
+        if (p.y + p.h > bandBottom && p.y < bandTop && p.x >= boxRight - 2) {
+          hardRight = Math.min(hardRight, p.x - RIGHT_GAP)
+        }
+      }
+    }
+    if (b.behavior !== "translate" && b.region) {
+      const rL = Math.min(b.region.x1, b.region.x2)
+      const rB = Math.min(b.region.y1, b.region.y2)
+      const rT = Math.max(b.region.y1, b.region.y2)
+      if (rT > bandBottom && rB < bandTop && rL >= boxRight - 2) {
+        hardRight = Math.min(hardRight, rL - RIGHT_GAP)
+      }
+    }
+  }
+  if (ctx?.items) {
+    for (const it of ctx.items) {
+      if (it.y > bandBottom && it.y - it.h < bandTop && it.x >= boxRight + 1) {
+        hardRight = Math.min(hardRight, it.x - RIGHT_GAP)
+      }
+    }
+  }
+
+  const finalRight = Math.max(boxRight, Math.min(targetRight, hardRight))
+  return finalRight > boxRight ? { ...box, w: finalRight - box.x } : box
+}
+
 /** 为 translate 块生成译文层：一个版面块对应一个容器，普通正文每段各有原位白底盒。
  *  【2026-09-14】容器不再自己铺白底/占位。原先是"块盒 = 块内全部段落矩形并集"，
  *  段落一散开（页眉 + 横幅 + 页脚被同一个块收编）就成跨页巨盒，白底盖掉半页；
@@ -139,6 +257,7 @@ export function renderBlocks(
   pendingParas?: Set<Paragraph>,
   _soloParas?: Set<Paragraph>,
   typography?: PageTypography,
+  layoutCtx?: RenderLayoutContext,
 ): BlockView[] {
   const out: BlockView[] = []
   const doc = host.root.ownerDocument
@@ -160,7 +279,11 @@ export function renderBlocks(
     const groups = noSegment ? [allIdx] : allIdx.map((i) => [i])
     const clusters: BlockCluster[] = groups.map((idx) => {
       const group = idx.map((i) => paras[i]!)
-      const box = unionBox(group)
+      const singleLine = group.length === 1 && group[0]!.lineCount === 1
+      const rawBox = unionBox(group)
+      const box = singleLine
+        ? expandSingleLineBox(rawBox, group[0]!, block, blocks, layoutCtx)
+        : rawBox
       const t = display
         ? display(box)
         : { left: box.x, top: pageH - (box.y + box.h), width: box.w, height: box.h, rotateDeg: 0 }
@@ -188,6 +311,7 @@ export function renderBlocks(
       // 而 jsdom 下 offsetHeight 恒 0，不能靠实测 DOM 反推几何
       cluster.dataset.minHeight = String(t.height)
       cluster.dataset.baseFontSize = String(boxFontSize)
+      if (singleLine) cluster.dataset.singleLine = "1"
       el.appendChild(cluster)
       // geo 用**原位框**（unionBox 的 y-up 矩形）而非显示变换后的 t：容量估算只关心宽/高，
       // 旋转页的显示坐标（含 rotate 变换）在容量估算里不适用，故此处始终用 y-up 原位几何
@@ -197,6 +321,7 @@ export function renderBlocks(
         geo: box,
         fontSize: boxFontSize,
         lineHeight: typography?.lineHeightFor(block),
+        singleLine,
       }
     })
     host.transLayer.appendChild(el)

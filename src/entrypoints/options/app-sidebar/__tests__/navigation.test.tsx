@@ -1,12 +1,23 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { SidebarProvider } from "@/components/ui/base-ui/sidebar"
+import { getBillingSession, onBillingSessionChanged } from "@/utils/billing/session"
 import { FeaturesNav } from "../features-nav"
 import { SettingsNav } from "../settings-nav"
 
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }))
+vi.mock("@/utils/billing/session", () => ({
+  getBillingSession: vi.fn<(...args: any[]) => any>(),
+  onBillingSessionChanged: vi.fn<(...args: any[]) => any>().mockReturnValue(() => {}),
+}))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.mocked(getBillingSession).mockResolvedValue(null)
+  vi.mocked(onBillingSessionChanged).mockReturnValue(() => {})
+})
 
 function renderNavigation(path = "/account") {
   return render(
@@ -57,5 +68,33 @@ describe("设置导航分类", () => {
         true,
       )
     }
+  })
+
+  it("未登录显示账户登录，登录后切换为账户信息", async () => {
+    let sessionListener: ((session: any) => void) | undefined
+    vi.mocked(onBillingSessionChanged).mockImplementation((cb) => {
+      sessionListener = cb
+      return () => {}
+    })
+
+    renderNavigation()
+    const accountLink = screen.getByRole("link", { name: "options.account.title" })
+    expect(accountLink).toHaveAttribute("href", "/account")
+
+    act(() => {
+      sessionListener?.({
+        sessionId: "sess-1",
+        email: "a@b.c",
+        displayName: "喵",
+        signedInAt: 1,
+      })
+    })
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: "billing.account.infoTitle" })).toHaveAttribute(
+        "href",
+        "/account",
+      )
+    })
   })
 })

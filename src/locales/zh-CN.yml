@@ -88,7 +88,7 @@ popup:
     title: 提供商
     description: 为每个功能选择使用的提供商
     open: 打开提供商设置
-  translate: 翻译
+  translate: 立即翻译
   showOriginal: 显示原文
   enabledFloatingButton: 启用悬浮按钮
   enabledSelectionToolbar: 启用划词工具栏

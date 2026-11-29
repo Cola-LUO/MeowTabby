@@ -19,13 +19,13 @@ import TranslationModeSelector from "./components/translation-mode-selector"
 function App() {
   return (
     <>
-      <div className="flex flex-col gap-4 bg-background px-6 pt-5 pb-4">
+      <div className="flex flex-col gap-4 bg-background bg-[radial-gradient(175px_135px_at_94%_3%,rgba(255,176,59,0.18)_0%,rgba(255,176,59,0.05)_55%,transparent_100%)] px-6 pt-5 pb-4 text-[#262629] dark:bg-[radial-gradient(175px_135px_at_94%_3%,rgba(255,176,59,0.14)_0%,rgba(255,176,59,0.04)_55%,transparent_100%)] dark:text-[#ececee]">
         {/* gap-2 + a non-shrinking icon rail is what bounds the account menu:
             whatever is left of the 320px popup is its width, and a long display
             name ellipses inside that instead of pushing the icons off. */}
         <div className="flex items-center justify-between gap-2">
           <UserAccountMenuPopup />
-          <div className="flex shrink-0 items-center">
+          <div className="flex shrink-0 items-center gap-1.5">
             <PdfTranslateButton />
             <TranslationHubButton />
           </div>
@@ -42,7 +42,7 @@ function App() {
         <Hotkey />
         <AISmartContext />
       </div>
-      <div className="flex items-center justify-between bg-neutral-200 px-2 py-1 dark:bg-neutral-800">
+      <div className="flex items-center justify-between bg-neutral-200 px-2 py-1 text-[#262629] dark:bg-neutral-800 dark:text-[#ececee]">
         <button
           type="button"
           className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 hover:bg-neutral-300 dark:hover:bg-neutral-700"

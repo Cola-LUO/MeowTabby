@@ -44,7 +44,12 @@ export interface ContentSize {
   lines: number
 }
 
-/** 内容尺寸：height = 行数 × 字号 × 行高（与"可用行数"判据同源，保证"装得下"口径一致） */
+/** 单侧半行距（CSS 行盒在字形上下各分配一半行距；lineHeight <= 1 时为 0） */
+export function halfLeading(fontSize: number, lineHeight = LINE_HEIGHT): number {
+  return lineHeight > 1 ? ((lineHeight - 1) * fontSize) / 2 : 0
+}
+
+/** 内容尺寸：去掉首行上方与末行下方各半行距（与 PDF 原文盒 top - bottom 口径对齐） */
 export function contentSize(
   text: string,
   width: number,
@@ -52,5 +57,7 @@ export function contentSize(
   lineHeight = LINE_HEIGHT,
 ): ContentSize {
   const lines = rowsNeeded(text, fontSize, width)
-  return { height: lines * fontSize * lineHeight, lines }
+  const height =
+    lineHeight > 1 ? fontSize + (lines - 1) * fontSize * lineHeight : lines * fontSize * lineHeight
+  return { height, lines }
 }

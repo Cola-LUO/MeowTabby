@@ -14,6 +14,9 @@ import { fitLineHeight } from "./fit-line-height"
 import { SCALE_STEPS } from "./fit-text"
 import { LINE_HEIGHT, contentSize } from "./text-metrics"
 
+/** 严格单行盒（原文仅 1 行，原位盒高不含行间距）使用的紧凑行高系数：0.9H × 1.1 = 0.99H ≤ 1.0H */
+export const SINGLE_LINE_HEIGHT = 1.1
+
 export interface ClusterLayoutInput {
   text: string
   /** 盒宽（CSS px） */
@@ -31,6 +34,8 @@ export interface ClusterLayoutInput {
   startScale?: number
   /** 档位表覆盖（测试/refit 用） */
   scales?: number[]
+  /** 原文簇本身是否为严格单行（仅单段且 lineCount === 1）：严格隔离多行原文 */
+  singleLine?: boolean
 }
 
 export interface ClusterLayoutResult {
@@ -57,12 +62,29 @@ export function solveClusterLayout(input: ClusterLayoutInput): ClusterLayoutResu
     scales.findIndex((s) => s <= (input.startScale ?? 1)),
   )
   let size = contentSize(text, width, fsAt(scales[idx]!), lh0)
-  while (idx < scales.length - 1 && size.height > avail) {
+  while (
+    idx < scales.length - 1 &&
+    (input.singleLine ? size.lines > 1 && size.height > avail : size.height > avail)
+  ) {
     idx++
     size = contentSize(text, width, fsAt(scales[idx]!), lh0)
   }
   const scale = scales[idx]!
   const fontSize = fsAt(scale)
+
+  // 严格单行且译文也是单行：采用紧凑单行行高，避免多行行距模型虚高撑破原位盒
+  const singleLineFit = Boolean(input.singleLine) && size.lines === 1
+  if (singleLineFit) {
+    const lh = Math.min(input.lineHeight ?? SINGLE_LINE_HEIGHT, SINGLE_LINE_HEIGHT)
+    const measured = contentSize(text, width, fontSize, lh)
+    return {
+      scale,
+      lineHeight: lh,
+      height: Math.min(avail, Math.max(minHeight, fontSize)),
+      overflow: false,
+      contentHeight: measured.height,
+    }
+  }
 
   // 阶段 2：行高（只增不减）。只在"内容比原位高矮"时才拉 —— 目标是填满原位高，不是填满可用高
   //（填到可用高会让白盒下缘压到障碍前，视觉上白底过大）

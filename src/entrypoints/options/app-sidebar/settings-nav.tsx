@@ -8,11 +8,14 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/base-ui/sidebar"
+import { useBillingSession } from "@/hooks/use-billing-session"
 import { i18n } from "@/utils/i18n"
 import { FeatureSettingsNav } from "./feature-settings-nav"
 
 export function SettingsNav() {
   const { pathname } = useLocation()
+  const { session } = useBillingSession()
+  const accountTitle = i18n.t(session ? "billing.account.infoTitle" : "options.account.title")
 
   return (
     <SidebarGroup>
@@ -23,10 +26,10 @@ export function SettingsNav() {
             <SidebarMenuButton
               render={<Link to="/account" />}
               isActive={pathname === "/account"}
-              tooltip={i18n.t("options.account.title")}
+              tooltip={accountTitle}
             >
               <Icon icon="tabler:user" />
-              <span>{i18n.t("options.account.title")}</span>
+              <span>{accountTitle}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>

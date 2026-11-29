@@ -42,6 +42,13 @@ describe("maxChars：二分求可容纳字符数", () => {
   it("档位越小能放越多（字号 × scale）", () => {
     expect(maxChars("中".repeat(50), part(100, 13), 0.9)).toBeGreaterThanOrEqual(10)
   })
+
+  it("2 行原位盒（9px 字、21px 高）：去首尾半行距后可完整容纳 2 行 20 字", () => {
+    const box = part(90, 21, 9)
+    expect(maxChars("中".repeat(30), box, 1)).toBe(20)
+    const r = splitByCapacity("中".repeat(30), [part(90, 21, 9), part(90, 21, 9)])
+    expect(r.scale).toBe(1)
+  })
 })
 
 describe("allocateChars：保底 + 前盒吃满 + 末盒拿剩余", () => {

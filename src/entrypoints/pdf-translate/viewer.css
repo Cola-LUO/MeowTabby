@@ -301,6 +301,12 @@ body.pdf-debug-open .pdf-tools {
   white-space: pre-wrap;
   overflow: hidden;
 }
+.trans-cluster::before {
+  /* 裁掉首行上方半行距，使首行字顶贴齐原位盒上沿（与 PDF 原文盒 top 口径对齐） */
+  content: "";
+  display: table;
+  margin-bottom: calc(var(--half-lead, 0.15em) * -1);
+}
 
 /* ---------- 空白页（无 url 参数）："打开 PDF" ---------- */
 .pdf-open {

@@ -64,6 +64,8 @@ describe("AccountPage", () => {
     await waitFor(() => {
       expect(screen.getByText("billing.login.title")).toBeTruthy()
     })
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("options.account.title")
+    expect(screen.queryByText("billing.account.infoTitle")).toBeNull()
     // 初始仅登录框：注册框的「display name」字段不应存在
     expect(screen.queryByLabelText("billing.register.displayName")).toBeNull()
     // 点击登录框内的「注册新账号」
@@ -317,8 +319,10 @@ describe("AccountPage", () => {
     })
     expect(screen.getByText("billing.account.points")).toBeTruthy()
     expect(screen.getByText("a@b.c")).toBeTruthy()
-    // 邮箱/余额上方应有「账户信息」标题（与页面顶部「账户登录」同级样式）
-    expect(screen.getByText("billing.account.infoTitle")).toBeTruthy()
+    // 登录后顶部主标题切换为「账户信息」，且不再重复渲染二级「账户信息」标题
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("billing.account.infoTitle")
+    expect(screen.getAllByText("billing.account.infoTitle")).toHaveLength(1)
+    expect(screen.queryByText("options.account.title")).toBeNull()
   })
 
   it("change password: sends code to login email, then resets and auto re-logs in", async () => {

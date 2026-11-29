@@ -48,7 +48,7 @@ import {
   applyTextZOrder,
   type BlockView,
 } from "./modules/viewer/render-view"
-import { LINE_HEIGHT } from "./modules/viewer/text-metrics"
+import { LINE_HEIGHT, halfLeading } from "./modules/viewer/text-metrics"
 import {
   buildTranslationUnits,
   createTranslationPlanState,
@@ -661,6 +661,7 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
         ),
         (block) => (block.region ? estimateBaseLeading(page.items, [block.region]) : 0),
       ),
+      { items: page.items, pageWu: st.pageWu },
     )
     paragraphHover.install(
       st.index,
@@ -825,6 +826,7 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
       baseFontSize: t.baseFontSize,
       lineHeight: t.lineHeight,
       startScale,
+      singleLine: t.singleLine,
     }
   }
 
@@ -833,10 +835,16 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
     return u.groupBoxes ? u.groupBoxes.map((b) => b.box) : u.layoutTargets.map((t) => t.box)
   }
 
-  /** 实测溢出（+2px 容差吸收次像素取整）：判据只能是 scrollHeight —— 盒高已被求解器写死
+  function boxHalfLeading(box: HTMLElement): number {
+    const fs = Number.parseFloat(box.style.fontSize)
+    const lh = Number.parseFloat(box.style.lineHeight) || LINE_HEIGHT
+    return Number.isFinite(fs) && fs > 0 ? halfLeading(fs, lh) : 0
+  }
+
+  /** 实测溢出（允许末行下方半行距 + 2px 取整容差）：判据只能是 scrollHeight —— 盒高已被求解器写死
    *  （applyClusterLayout 写 height），offsetHeight 恒等于 height，拿它判会变成永远为假的死代码。 */
   function overflowingBoxes(u: Unit): HTMLElement[] {
-    return unitBoxes(u).filter((b) => b.scrollHeight > b.clientHeight + 2)
+    return unitBoxes(u).filter((b) => b.scrollHeight > b.clientHeight + boxHalfLeading(b) + 2)
   }
 
   /** 盒的当前档位：DOM 实际字号 ÷ 建盒基准字号（两者分别由 applyClusterLayout / renderBlocks 写入）。 */
@@ -865,16 +873,20 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
       let bad = overflowingBoxes(u)
       if (bad.length === 0) continue
       // 阶段 A：只降行高（档位锁定在当前值，禁止阶段 1 顺手缩字号）
+      // 严格单行盒允许下探到 1.0，多行盒仍守住 LINE_HEIGHT (1.3) 下限
       const startLh = Math.max(
         ...bad.map((b) => Number.parseFloat(b.style.lineHeight) || LINE_HEIGHT),
       )
+      const minFloor = bad.some((b) => b.dataset.singleLine === "1") ? 1.0 : LINE_HEIGHT
       let fixed = false
       for (
         let lh = lhRound(startLh - LH_STEP_DOWN);
-        lh >= LINE_HEIGHT - 1e-6;
+        lh >= minFloor - 1e-6;
         lh = lhRound(lh - LH_STEP_DOWN)
       ) {
         bad.forEach((b) => {
+          const boxFloor = b.dataset.singleLine === "1" ? 1.0 : LINE_HEIGHT
+          if (lh < boxFloor - 1e-6) return
           const t = u.layoutTargets.find((x) => x.box === b)
           if (!t) return
           const s = currentScale(b)

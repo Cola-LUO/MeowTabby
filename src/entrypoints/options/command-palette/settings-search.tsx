@@ -10,6 +10,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/base-ui/command"
+import { useBillingSession } from "@/hooks/use-billing-session"
 import { i18n } from "@/utils/i18n"
 import { commandPaletteOpenAtom } from "./atoms"
 import { SEARCH_ITEMS } from "./search-items"
@@ -23,11 +24,17 @@ function tSearchKey(key: string) {
   return i18n.t(key as never)
 }
 
+function resolveAccountKey(key: string, signedIn: boolean) {
+  return signedIn && key === "options.account.title" ? "billing.account.infoTitle" : key
+}
+
 export function SettingsSearch() {
   const [open, setOpen] = useAtom(commandPaletteOpenAtom)
   const navigate = useNavigate()
   const { pathname, search, key: locationKey } = useLocation()
   const lastHandledLocationRef = useRef<string | null>(null)
+  const { session } = useBillingSession()
+  const signedIn = session !== null
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -95,14 +102,14 @@ export function SettingsSearch() {
         <CommandList>
           <CommandEmpty>{i18n.t("options.commandPalette.noResults")}</CommandEmpty>
           {Array.from(groupedItems.entries(), ([pageKey, items]) => (
-            <CommandGroup key={pageKey} heading={tSearchKey(pageKey)}>
+            <CommandGroup key={pageKey} heading={tSearchKey(resolveAccountKey(pageKey, signedIn))}>
               {items.map((item) => (
                 <CommandItem
                   key={item.sectionId}
                   value={buildSearchValue(item)}
                   onSelect={() => handleSelect(item)}
                 >
-                  <span>{tSearchKey(item.titleKey)}</span>
+                  <span>{tSearchKey(resolveAccountKey(item.titleKey, signedIn))}</span>
                 </CommandItem>
               ))}
             </CommandGroup>
@@ -115,6 +122,9 @@ export function SettingsSearch() {
 
 function buildSearchValue(item: (typeof SEARCH_ITEMS)[number]): string {
   const parts = [tSearchKey(item.titleKey)]
+  if (item.titleKey === "options.account.title") {
+    parts.push(tSearchKey("billing.account.infoTitle"))
+  }
   if (item.descriptionKey) {
     parts.push(tSearchKey(item.descriptionKey))
   }

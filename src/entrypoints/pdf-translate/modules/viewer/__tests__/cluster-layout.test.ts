@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { solveClusterLayout } from "../cluster-layout"
+import { SINGLE_LINE_HEIGHT, solveClusterLayout } from "../cluster-layout"
 import { SCALE_STEPS } from "../fit-text"
 import { LINE_HEIGHT } from "../text-metrics"
 
@@ -24,11 +24,11 @@ describe("solveClusterLayout 阶段2：短译文拉行高填满原位高（缺�
     const r = solveClusterLayout({
       ...base,
       text: "中".repeat(40),
-      minHeight: 52,
+      minHeight: 49,
       availHeight: 200,
     })
     expect(r.lineHeight).toBe(LINE_HEIGHT)
-    expect(r.height).toBeCloseTo(52)
+    expect(r.height).toBeCloseTo(49)
   })
 })
 
@@ -134,5 +134,125 @@ describe("solveClusterLayout 阶段1：长译文只缩字号不放", () => {
   it("拉行高后内容高不超原位高（两阶段不打架）", () => {
     const r = solveClusterLayout({ ...base, text: "中".repeat(20), minHeight: 52, availHeight: 52 })
     expect(r.contentHeight).toBeLessThanOrEqual(52 + 1e-6)
+  })
+})
+
+describe("solveClusterLayout：严格单行紧凑行高（方案一）", () => {
+  it("原文单行 + 译文单行 → 不因 1.3 倍行距误降档，使用紧凑行高 1.1", () => {
+    const r = solveClusterLayout({
+      width: 100,
+      baseFontSize: 9,
+      minHeight: 10,
+      availHeight: 10,
+      lineHeight: 1.45,
+      singleLine: true,
+      text: "缩放点积注意力",
+    })
+    expect(r.scale).toBe(1)
+    expect(r.lineHeight).toBe(SINGLE_LINE_HEIGHT)
+    expect(r.height).toBeCloseTo(10)
+    expect(r.overflow).toBe(false)
+  })
+
+  it("相近字号归组导致 baseFontSize 略高于 0.9H（如 9.54 vs 10）→ 仍保持 scale=1、不溢出", () => {
+    const r = solveClusterLayout({
+      width: 100,
+      baseFontSize: 9.54,
+      minHeight: 10,
+      availHeight: 10,
+      lineHeight: 1.4,
+      singleLine: true,
+      text: "多头注意力",
+    })
+    expect(r.scale).toBe(1)
+    expect(r.lineHeight).toBe(SINGLE_LINE_HEIGHT)
+    expect(r.height).toBeCloseTo(10)
+    expect(r.overflow).toBe(false)
+  })
+
+  it("原文单行但译文超宽折行 → 正常降档，缩回 1 行即停；仍多行则 overflow=true", () => {
+    const fitsAt09 = solveClusterLayout({
+      width: 90,
+      baseFontSize: 9,
+      minHeight: 10,
+      availHeight: 10,
+      singleLine: true,
+      text: "中".repeat(11), // 11*9=99>90(2行), 11*8.1=89.1<=90(1行)
+    })
+    expect(fitsAt09.scale).toBe(0.9)
+    expect(fitsAt09.lineHeight).toBe(SINGLE_LINE_HEIGHT)
+    expect(fitsAt09.overflow).toBe(false)
+
+    const stillMulti = solveClusterLayout({
+      width: 40,
+      baseFontSize: 9,
+      minHeight: 10,
+      availHeight: 10,
+      singleLine: true,
+      text: "中".repeat(20),
+    })
+    expect(stillMulti.scale).toBe(SCALE_STEPS[SCALE_STEPS.length - 1])
+    expect(stillMulti.overflow).toBe(true)
+    expect(stillMulti.height).toBeCloseTo(10)
+  })
+
+  it("2 行原文 → 1 行译文（singleLine=false）完全保持原有多行口径不变", () => {
+    const r = solveClusterLayout({
+      width: 120,
+      baseFontSize: 9,
+      minHeight: 22,
+      availHeight: 22,
+      lineHeight: 1.45,
+      singleLine: false,
+      text: "量，输出计算为值的加权和",
+    })
+    expect(r.scale).toBe(1)
+    expect(r.lineHeight).toBe(1.45)
+    expect(r.height).toBeCloseTo(22)
+  })
+
+  it("DOM 复核传入更低行高（1.0）→ 保留更低值 1.0", () => {
+    const r = solveClusterLayout({
+      width: 100,
+      baseFontSize: 9,
+      minHeight: 10,
+      availHeight: 10,
+      lineHeight: 1.0,
+      singleLine: true,
+      text: "单行标题",
+    })
+    expect(r.scale).toBe(1)
+    expect(r.lineHeight).toBe(1.0)
+  })
+})
+
+describe("solveClusterLayout：多行去首尾半行距回归保护", () => {
+  it("2 行正文（Label Smoothing 类）：21px 原位高容纳 2 行 9px 译文，不缩字号", () => {
+    const r = solveClusterLayout({
+      width: 396,
+      baseFontSize: 9,
+      minHeight: 21,
+      availHeight: 21,
+      lineHeight: 1.3,
+      singleLine: false,
+      text: "標籤平滑：在訓練過程中，我們採用了標籤平滑值 cls = 0.1 [36]。這雖然會降低困惑度（因為模型會學到更多的不確定性），但可以提高準確率和 BLEU 分數。",
+    })
+    expect(r.scale).toBe(1)
+    expect(r.overflow).toBe(false)
+    expect(r.height).toBeCloseTo(21)
+  })
+
+  it("2 行标题（singleLine=false）：31px 原位高容纳 2 行 12.6px 译文，不缩字号", () => {
+    const r = solveClusterLayout({
+      width: 240,
+      baseFontSize: 12.6,
+      minHeight: 31,
+      availHeight: 31,
+      lineHeight: 1.35,
+      singleLine: false,
+      text: "第一行較長的章節標題內容\n第二行接續標題文字",
+    })
+    expect(r.scale).toBe(1)
+    expect(r.overflow).toBe(false)
   })
 })

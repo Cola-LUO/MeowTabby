@@ -23,6 +23,7 @@ describe("applyClusterLayout：DOM 写入", () => {
     expect(box.style.height).toBe("52px")
     expect(box.style.fontSize).toBe("9px") // 基准字号 10 × 0.9
     expect(box.style.lineHeight).toBe("1.6")
+    expect(box.style.getPropertyValue("--half-lead")).toBe("2.7px")
   })
 
   it("溢出 → 保留统计标记，不添加渐变遮罩", () => {

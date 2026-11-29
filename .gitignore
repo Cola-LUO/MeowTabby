@@ -78,6 +78,7 @@ reference/
 # Agent 会话记录和工作草稿
 /.superpowers/
 /.trae/documents/
+/.playwright-mcp/
 # Agent 配置与 skill 文档：本地开发辅助，不入公开仓库
 /.claude/
 /.agents/

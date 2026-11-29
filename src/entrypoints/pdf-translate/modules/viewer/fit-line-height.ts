@@ -49,7 +49,11 @@ export function fitLineHeight(input: LineHeightFitInput): LineHeightFit {
   if (lineCount <= 1) return { lineHeight: base, increase: 0 }
   if (!(contentHeight > 0) || !(targetHeight > 0)) return { lineHeight: base, increase: 0 }
 
-  const n = (targetHeight / contentHeight) * base - base
+  const slope = measure(base + 1) - contentHeight
+  const n =
+    slope > 0
+      ? (targetHeight - contentHeight) / slope
+      : (targetHeight / contentHeight) * base - base
   if (n < LH_MIN_INCREASE || n >= LH_INCREASE_CAP) return { lineHeight: base, increase: 0 }
 
   const keep = (inc: number): LineHeightFit =>

@@ -49,15 +49,28 @@ export default function TranslateButton({ className }: { className?: string }) {
     : formatHotkeyParts(translateConfig.page.shortcut)
 
   return (
-    <Button onClick={toggleTranslation} disabled={isDisabled} className={cn("min-w-0", className)}>
+    <Button
+      onClick={toggleTranslation}
+      disabled={isDisabled}
+      className={cn(
+        "h-9 min-w-0 rounded-2xl px-3 text-[13px] font-semibold transition-transform duration-150 ease-out active:scale-[0.97]",
+        isPageTranslated
+          ? "border border-amber-500/30 bg-amber-500/15 text-[#92400e] hover:bg-amber-500/20 dark:text-[#fcd34d]"
+          : "border-0 bg-[linear-gradient(135deg,#FFA72B_0%,#F08200_100%)] text-white shadow-[0_4px_12px_-3px_rgba(240,130,0,0.36)] hover:brightness-[1.03]",
+        className,
+      )}
+    >
       <span className="flex max-w-full min-w-0 items-center justify-center gap-2">
         <span className="min-w-0 truncate">
           {isPageTranslated ? i18n.t("popup.showOriginal") : i18n.t("popup.translate")}
         </span>
         {!isPageTranslated && shortcutParts.length > 0 && (
-          <KbdGroup className="shrink-0">
+          <KbdGroup className="shrink-0 rounded-lg bg-black/18 px-1.5 py-0.5">
             {shortcutParts.map((part) => (
-              <Kbd key={part} className="bg-primary-foreground/20 text-primary-foreground">
+              <Kbd
+                key={part}
+                className="h-4 min-w-0 bg-transparent px-0 font-mono text-[11px] text-white"
+              >
                 {part}
               </Kbd>
             ))}

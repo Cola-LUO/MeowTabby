@@ -239,3 +239,37 @@ it("更正多段标题后，合并组只向共用标题框分配一次译文", (
     "甲乙丙丁",
   )
 })
+
+it("buildTranslationUnits：仅原文单行单段簇透传 singleLine=true，多行/多段为 false", () => {
+  const single = setup(1, ["3.2.1 Scaled Dot-Product Attention"], true)
+  single.parts[0]!.paragraph.lineCount = 1
+  const singleViews = renderBlocks(
+    createPageHost(document, 612, 792, document.createElement("canvas")),
+    [single.parts[0]!.block],
+    () => {},
+  )
+  const singleUnits = buildTranslationUnits(
+    [unit(single.parts, "title")],
+    new Map([[1, singleViews]]),
+  )
+  expect(singleUnits[0]!.layoutTargets[0]!.singleLine).toBe(true)
+
+  const multiLine = setup(1, ["Two lines of body text"], false)
+  const multiUnits = buildTranslationUnits([unit(multiLine.parts)], new Map([[1, multiLine.views]]))
+  expect(multiUnits[0]!.layoutTargets[0]!.singleLine).toBe(false)
+
+  const multiParaTitle = setup(1, ["Line 1", "Line 2"], true)
+  multiParaTitle.parts.forEach((p) => {
+    p.paragraph.lineCount = 1
+  })
+  const multiParaViews = renderBlocks(
+    createPageHost(document, 612, 792, document.createElement("canvas")),
+    [multiParaTitle.parts[0]!.block],
+    () => {},
+  )
+  const multiParaUnits = buildTranslationUnits(
+    [unit(multiParaTitle.parts, "title")],
+    new Map([[1, multiParaViews]]),
+  )
+  expect(multiParaUnits[0]!.layoutTargets[0]!.singleLine).toBe(false)
+})

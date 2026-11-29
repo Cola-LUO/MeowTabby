@@ -307,3 +307,185 @@ describe("renderBlocks：整段/整块加粗渲染", () => {
     expect(clusterBoxes(views[1]!)[0]!.style.fontWeight).toBe("")
   })
 })
+
+describe("renderBlocks：严格单行向右安全扩宽（方案二）", () => {
+  const multiPara = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    text = "body",
+    fontSize = 10,
+  ): Paragraph => ({
+    x,
+    y,
+    w,
+    h,
+    text,
+    lineCount: 2,
+    fontSize,
+    lines: [],
+  })
+
+  it("单栏单行标题扩宽至同栏正文右缘并写 dataset.singleLine='1'，多行段落不变", () => {
+    const heading = para(54, 700, 90, 10, "3.2.1 Scaled Dot-Product Attention", 10)
+    const body = multiPara(54, 650, 240, 30, "We call our particular attention...", 10)
+    const headingBlock: AssignedBlock = {
+      minOrder: 0,
+      region: {
+        x1: 54,
+        y1: 700,
+        x2: 144,
+        y2: 710,
+        className: "title",
+        conf: 0.9,
+        behavior: "translate",
+      },
+      behavior: "translate",
+      paras: [heading],
+    }
+    const views = renderBlocks(
+      host(),
+      [headingBlock, translateBlock([body], "plain text")],
+      () => {},
+    )
+    const headingCluster = views[0]!.clusters[0]!
+    const bodyCluster = views[1]!.clusters[0]!
+    expect(headingCluster.singleLine).toBe(true)
+    expect(headingCluster.box.dataset.singleLine).toBe("1")
+    expect(headingCluster.geo.w).toBe(240)
+    expect(parseFloat(headingCluster.box.style.width)).toBe(240)
+
+    expect(bodyCluster.singleLine).toBe(false)
+    expect(bodyCluster.box.dataset.singleLine).toBeUndefined()
+    expect(bodyCluster.geo.w).toBe(240)
+  })
+
+  it("双栏页面防跨栏：顶部通栏横幅存在时，左栏单行标题只扩到左栏右缘，绝不跨入右栏", () => {
+    const banner = multiPara(54, 750, 504, 24, "Full-width figure caption", 10) // 54..558
+    const leftTitle = para(54, 680, 81, 10, "3.2.1 Short", 10) // 54..135
+    const leftBody = multiPara(54, 630, 240, 30, "Left column body", 10) // 54..294
+    const rightBody = multiPara(318, 630, 240, 80, "Right column body", 10) // 318..558
+
+    const blocks: AssignedBlock[] = [
+      {
+        minOrder: 0,
+        region: {
+          x1: 54,
+          y1: 750,
+          x2: 558,
+          y2: 774,
+          className: "figure_caption",
+          conf: 0.9,
+          behavior: "translate",
+        },
+        behavior: "translate",
+        paras: [banner],
+      },
+      {
+        minOrder: 1,
+        region: {
+          x1: 54,
+          y1: 680,
+          x2: 140,
+          y2: 690,
+          className: "title",
+          conf: 0.9,
+          behavior: "translate",
+        },
+        behavior: "translate",
+        paras: [leftTitle],
+      },
+      {
+        minOrder: 2,
+        region: {
+          x1: 54,
+          y1: 630,
+          x2: 294,
+          y2: 660,
+          className: "plain text",
+          conf: 0.9,
+          behavior: "translate",
+        },
+        behavior: "translate",
+        paras: [leftBody],
+      },
+      {
+        minOrder: 3,
+        region: {
+          x1: 318,
+          y1: 630,
+          x2: 558,
+          y2: 710,
+          className: "plain text",
+          conf: 0.9,
+          behavior: "translate",
+        },
+        behavior: "translate",
+        paras: [rightBody],
+      },
+    ]
+
+    const views = renderBlocks(host(), blocks, () => {})
+    const titleCluster = views[1]!.clusters[0]!
+    expect(titleCluster.geo.w).toBe(240) // 294 - 54
+    expect(titleCluster.geo.x + titleCluster.geo.w).toBe(294)
+  })
+
+  it("同行右侧存在 keep 区、同行段落或 PdfTextItem 时在左缘前 4px 截断", () => {
+    const titleA = para(54, 700, 80, 10, "Title A", 10) // 54..134
+    const body = multiPara(54, 650, 300, 30, "Body", 10) // 54..354
+    const keepBlock: AssignedBlock = {
+      minOrder: 1,
+      region: {
+        x1: 200,
+        y1: 695,
+        x2: 250,
+        y2: 715,
+        className: "isolate_formula",
+        conf: 0.9,
+        behavior: "keep",
+      },
+      behavior: "keep",
+      paras: [],
+    }
+    const viewsKeep = renderBlocks(
+      host(),
+      [translateBlock([titleA], "title"), keepBlock, translateBlock([body], "plain text")],
+      () => {},
+    )
+    expect(viewsKeep[0]!.clusters[0]!.geo.w).toBe(200 - 4 - 54)
+
+    // 同行右侧有原始 PdfTextItem（PdfTextItem.y 为字形盒顶：y=710, h=10 → 底边 700）
+    const viewsItem = renderBlocks(
+      host(),
+      [translateBlock([titleA], "title"), translateBlock([body], "plain text")],
+      () => {},
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      {
+        pageWu: 595,
+        items: [{ str: "(1)", x: 180, y: 710, w: 12, h: 10, fontName: "F1", order: 0 }],
+      },
+    )
+    expect(viewsItem[0]!.clusters[0]!.geo.w).toBe(180 - 4 - 54)
+  })
+
+  it("右移孤立短标签不误借左缘正文栏宽", () => {
+    const isolatedTag = para(350, 700, 40, 10, "Tag", 10)
+    const leftBody = multiPara(54, 650, 240, 30, "Body", 10) // 54..294，右缘小于 350+40
+    const wideBody = multiPara(54, 600, 450, 30, "Wide", 10) // 54..504，但 x=54 远超 maxIndent
+    const views = renderBlocks(
+      host(),
+      [
+        translateBlock([isolatedTag], "plain text"),
+        translateBlock([leftBody], "plain text"),
+        translateBlock([wideBody], "plain text"),
+      ],
+      () => {},
+    )
+    expect(views[0]!.clusters[0]!.geo.w).toBe(40)
+  })
+})

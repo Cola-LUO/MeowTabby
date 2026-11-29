@@ -27,8 +27,18 @@ export function TranslationHubButton() {
 
   return (
     <Tooltip>
-      <TooltipTrigger render={<Button variant="ghost" size="icon" onClick={handleClick} />}>
-        <Icon icon="tabler:language-hiragana" className="text-neutral-500 dark:text-neutral-400" />
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={handleClick}
+            aria-label={i18n.t("popup.hub.tooltip")}
+            className="size-8 rounded-full border border-black/8 bg-white text-[#262629] hover:bg-neutral-100 dark:border-white/10 dark:bg-[#222226] dark:text-[#ececee] dark:hover:bg-neutral-800"
+          />
+        }
+      >
+        <Icon icon="tabler:language-hiragana" className="size-4 [&_path]:[stroke-width:1.35]" />
       </TooltipTrigger>
       <TooltipContent className="max-w-[200px] text-wrap">
         {i18n.t("popup.hub.tooltip")}
