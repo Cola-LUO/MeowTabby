@@ -521,6 +521,9 @@ options:
         title: Speak
         description: Show the speak button, which reads the selected text aloud
     display:
+      visible:
+        title: "Show selection toolbar"
+        description: "Show the toolbar when selecting text. Hiding it keeps shortcuts and context menu actions available."
       title: Display
       opacity:
         title: Opacity
@@ -531,8 +534,11 @@ options:
         enterUrlPattern: Enter URL pattern
         urlPattern: URL pattern
     closeMenu:
-      disableForSite: Disable for this site
-      disableGlobally: Disable globally
+      title: "Hide selection toolbar"
+      untilReload: "Hide: until page reload"
+      onSite: "Hide: this website"
+      onAllSites: "Hide: all websites"
+      restoreHint: "Show it again in $1."
     errors:
       customActionFailed: Custom action failed
       customActionFailedFallback: Custom action request failed

@@ -42,6 +42,7 @@ const selectionToolbarSpeakFeatureSchema = z.object({
 // Text selection toolbar schema
 const selectionToolbarSchema = z.object({
   enabled: z.boolean(),
+  visible: z.boolean().optional(),
   disabledSelectionToolbarPatterns: z.array(z.string()),
   opacity: z.number().min(MIN_SELECTION_OVERLAY_OPACITY).max(MAX_SELECTION_OVERLAY_OPACITY),
   features: z.object({

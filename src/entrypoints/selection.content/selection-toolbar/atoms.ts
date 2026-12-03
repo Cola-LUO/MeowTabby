@@ -11,6 +11,8 @@ import { atomFamily } from "jotai-family"
 import { selectAtom } from "jotai/utils"
 import { configAtom } from "@/utils/atoms/config"
 import { findSelectionToolbarAction } from "@/utils/custom-actions"
+import { logger } from "@/utils/logger"
+import { onMessage, sendMessage } from "@/utils/message"
 import { resolveProviderRefForCapability } from "@/utils/providers/provider-registry"
 import { buildContextSnapshot } from "../utils"
 
@@ -67,6 +69,41 @@ export const contextAtom = atom(
   },
 )
 export const isSelectionToolbarVisibleAtom = atom<boolean>(false)
+
+export const isSelectionToolbarHiddenUntilReloadAtom = atom(false)
+isSelectionToolbarHiddenUntilReloadAtom.onMount = (setHidden) => {
+  let disposed = false
+  const readHiddenState = () => {
+    void (async () => {
+      if (await sendMessage("isSelectionToolbarHiddenUntilReload", undefined)) {
+        if (!disposed) setHidden(true)
+      }
+    })().catch((error) => logger.log("Failed to read the toolbar's hidden state", { error }))
+  }
+  // 后加载的 iframe 也读取整个标签页的隐藏状态。
+  readHiddenState()
+  const unsubscribe = onMessage("selectionToolbarHiddenUntilReload", () => setHidden(true))
+  const handlePageShow = (event: PageTransitionEvent) => {
+    if (!event.persisted) return
+    // 返回缓存保留了旧页面的 atom；新导航已清除后台标记。
+    setHidden(false)
+    readHiddenState()
+  }
+  window.addEventListener("pageshow", handlePageShow)
+  return () => {
+    disposed = true
+    unsubscribe()
+    window.removeEventListener("pageshow", handlePageShow)
+  }
+}
+
+/** 当前框架立即隐藏，再通知标签页中的其它框架。 */
+export const hideSelectionToolbarUntilReloadAtom = atom(null, (_get, set) => {
+  set(isSelectionToolbarHiddenUntilReloadAtom, true)
+  void (async () => {
+    await sendMessage("hideSelectionToolbarUntilReload", undefined)
+  })().catch((error) => logger.log("Failed to hide the toolbar in other frames", { error }))
+})
 
 export const selectionContentAtom = atom((get) => get(selectionAtom)?.text ?? null)
 

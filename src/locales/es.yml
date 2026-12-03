@@ -515,6 +515,9 @@ options:
         title: Leer en voz alta
         description: Muestra el botón de voz, que lee en voz alta el texto seleccionado
     display:
+      visible:
+        title: "Mostrar la barra de selección"
+        description: "Muestra la barra al seleccionar texto. Los atajos y las acciones del menú contextual siguen disponibles al ocultarla."
       title: Visualización
       opacity:
         title: Opacidad
@@ -525,8 +528,11 @@ options:
         enterUrlPattern: Introduce patrón de URL
         urlPattern: Patrón de URL
     closeMenu:
-      disableForSite: Desactivar para este sitio
-      disableGlobally: Desactivar globalmente
+      title: "Ocultar la barra de selección"
+      untilReload: "Ocultar: hasta recargar la página"
+      onSite: "Ocultar: en este sitio web"
+      onAllSites: "Ocultar: en todos los sitios web"
+      restoreHint: "Puedes volver a mostrarla en $1."
     errors:
       customActionFailed: Falló la acción personalizada
       customActionFailedFallback: Falló la solicitud de acción personalizada

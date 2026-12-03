@@ -23,6 +23,7 @@ import { buildContextSnapshot, readSelectionSnapshot } from "../utils"
 import {
   clearSelectionStateAtom,
   isSelectionToolbarVisibleAtom,
+  isSelectionToolbarHiddenUntilReloadAtom,
   setSelectionStateAtom,
 } from "./atoms"
 import { CloseButton, DropEvent } from "./close-button"
@@ -562,6 +563,8 @@ export function SelectionToolbar() {
     }
   }, [clearSelectionState, setIsSelectionToolbarVisible, setSelectionState])
 
+  const isHiddenUntilReload = useAtomValue(isSelectionToolbarHiddenUntilReloadAtom)
+
   // Check if current site is disabled
   const isSiteDisabled = selectionToolbar.disabledSelectionToolbarPatterns?.some((pattern) =>
     matchDomainPattern(window.location.href, pattern),
@@ -579,31 +582,35 @@ export function SelectionToolbar() {
       className={`${NOTRANSLATE_CLASS} pointer-events-none fixed inset-0 ${SELECTION_CONTENT_OVERLAY_LAYERS.selectionOverlay}`}
       {...{ [SELECTION_CONTENT_OVERLAY_ROOT_ATTRIBUTE]: "" }}
     >
-      {selectionToolbar.enabled && !isSiteDisabled && hasAnyEnabledFeature && (
-        <div
-          ref={tooltipRef}
-          inert={!isSelectionToolbarVisible}
-          className={cn(
-            `group absolute ${SELECTION_CONTENT_OVERLAY_LAYERS.selectionOverlay} overflow-visible transition-opacity`,
-            isSelectionToolbarVisible
-              ? "pointer-events-auto opacity-100"
-              : "pointer-events-none opacity-0",
-          )}
-        >
+      {selectionToolbar.enabled &&
+        selectionToolbar.visible !== false &&
+        !isHiddenUntilReload &&
+        !isSiteDisabled &&
+        hasAnyEnabledFeature && (
           <div
-            data-slot="selection-toolbar-surface"
-            className="flex items-center rounded-sm border border-border/50 bg-popover shadow-floating"
-            style={{ opacity: "var(--rf-selection-opacity, 1)" }}
+            ref={tooltipRef}
+            inert={!isSelectionToolbarVisible}
+            className={cn(
+              `group absolute ${SELECTION_CONTENT_OVERLAY_LAYERS.selectionOverlay} overflow-visible transition-opacity`,
+              isSelectionToolbarVisible
+                ? "pointer-events-auto opacity-100"
+                : "pointer-events-none opacity-0",
+            )}
           >
-            <div className="no-scrollbar flex max-w-105 items-center overflow-x-auto overflow-y-hidden rounded-sm">
-              {features.translate.enabled && <TranslateButton />}
-              {features.speak.enabled && <SpeakButton />}
-              <SelectionToolbarCustomActionButtons />
+            <div
+              data-slot="selection-toolbar-surface"
+              className="flex items-center rounded-sm border border-border/50 bg-popover shadow-floating"
+              style={{ opacity: "var(--rf-selection-opacity, 1)" }}
+            >
+              <div className="no-scrollbar flex max-w-105 items-center overflow-x-auto overflow-y-hidden rounded-sm">
+                {features.translate.enabled && <TranslateButton />}
+                {features.speak.enabled && <SpeakButton />}
+                <SelectionToolbarCustomActionButtons />
+              </div>
+              <CloseButton />
             </div>
-            <CloseButton />
           </div>
-        </div>
-      )}
+        )}
     </div>
   )
 }

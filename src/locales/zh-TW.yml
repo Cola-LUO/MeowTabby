@@ -515,6 +515,9 @@ options:
         title: 朗讀
         description: 在工具列中顯示朗讀按鈕，用於朗讀選取的文字
     display:
+      visible:
+        title: "顯示劃詞工具列"
+        description: "選取文字時顯示工具列。隱藏後仍可使用快速鍵和右鍵選單。"
       title: 顯示
       opacity:
         title: 透明度
@@ -525,8 +528,11 @@ options:
         enterUrlPattern: 輸入網址模式
         urlPattern: URL 模式
     closeMenu:
-      disableForSite: 停用此網站
-      disableGlobally: 全域停用
+      title: "隱藏劃詞工具列"
+      untilReload: "隱藏：直到重新整理頁面"
+      onSite: "隱藏：此網站"
+      onAllSites: "隱藏：所有網站"
+      restoreHint: "可在「$1」中重新顯示。"
     errors:
       customActionFailed: 自訂操作失敗
       customActionFailedFallback: 自訂操作請求失敗

@@ -14,3 +14,9 @@ export const DETECTED_CODE_STATE_KEY_PREFIX = "session:detectedCode" as const
 export function getDetectedCodeStateKey(tabId: number): `session:detectedCode.${number}` {
   return `${DETECTED_CODE_STATE_KEY_PREFIX}.${tabId}` as const
 }
+
+export function getSelectionToolbarHiddenKey(
+  tabId: number,
+): `session:selectionToolbarHidden.${number}` {
+  return `session:selectionToolbarHidden.${tabId}`
+}

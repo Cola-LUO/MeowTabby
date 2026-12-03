@@ -1,6 +1,7 @@
 import { useAtom } from "jotai"
 import { useEffect, useState } from "react"
 import { SliderComfortable } from "@/components/ui/base-ui/slider"
+import { Switch } from "@/components/ui/base-ui/switch"
 import { usePatternList } from "@/hooks/use-pattern-list"
 import { configFieldsAtomMap } from "@/utils/atoms/config"
 import {
@@ -32,6 +33,19 @@ export function DisplaySection() {
       id="selection-toolbar-display"
       title={i18n.t("options.selectionToolbar.display.title")}
     >
+      <ConfigItem
+        id="selection-toolbar-visible"
+        title={i18n.t("options.selectionToolbar.display.visible.title")}
+        description={i18n.t("options.selectionToolbar.display.visible.description")}
+      >
+        <Switch
+          aria-label={i18n.t("options.selectionToolbar.display.visible.title")}
+          checked={selectionToolbar.visible !== false}
+          onCheckedChange={(visible) => {
+            void setSelectionToolbar({ visible })
+          }}
+        />
+      </ConfigItem>
       <ConfigItem
         id="selection-toolbar-opacity"
         title={i18n.t("options.selectionToolbar.display.opacity.title")}

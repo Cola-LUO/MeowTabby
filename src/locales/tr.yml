@@ -514,6 +514,9 @@ options:
         title: Sesli okuma
         description: Seçili metni sesli okuyan seslendirme düğmesini araç çubuğunda göster
     display:
+      visible:
+        title: "Seçim araç çubuğunu göster"
+        description: "Metin seçildiğinde araç çubuğunu gösterir. Gizlendiğinde kısayollar ve sağ tık menüsü kullanılabilir durumda kalır."
       title: Görünüm
       opacity:
         title: Opaklık
@@ -524,8 +527,11 @@ options:
         enterUrlPattern: URL kalıbı girin
         urlPattern: URL kalıbı
     closeMenu:
-      disableForSite: Bu site için devre dışı bırak
-      disableGlobally: Genel olarak devre dışı bırak
+      title: "Seçim araç çubuğunu gizle"
+      untilReload: "Gizle: sayfa yenilenene kadar"
+      onSite: "Gizle: bu web sitesinde"
+      onAllSites: "Gizle: tüm web sitelerinde"
+      restoreHint: "$1 üzerinden yeniden gösterebilirsiniz."
     errors:
       customActionFailed: Özel eylem başarısız oldu
       customActionFailedFallback: Özel eylem isteği başarısız oldu

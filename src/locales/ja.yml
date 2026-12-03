@@ -514,6 +514,9 @@ options:
         title: 読み上げ
         description: 選択したテキストを読み上げる読み上げボタンをツールバーに表示します
     display:
+      visible:
+        title: "選択ツールバーを表示"
+        description: "テキストを選択したときにツールバーを表示します。非表示でもショートカットと右クリックメニューは使用できます。"
       title: 表示
       opacity:
         title: 透明度
@@ -524,8 +527,11 @@ options:
         enterUrlPattern: URL パターンを入力
         urlPattern: URL パターン
     closeMenu:
-      disableForSite: このサイトで無効化
-      disableGlobally: グローバルで無効化
+      title: "選択ツールバーを非表示"
+      untilReload: "非表示：ページを再読み込みするまで"
+      onSite: "非表示：このウェブサイト"
+      onAllSites: "非表示：すべてのウェブサイト"
+      restoreHint: "「$1」で再表示できます。"
     errors:
       customActionFailed: カスタムアクションに失敗しました
       customActionFailedFallback: カスタムアクションのリクエストに失敗しました

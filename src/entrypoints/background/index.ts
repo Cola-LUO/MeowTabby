@@ -29,6 +29,7 @@ import { setupLLMGenerateTextMessageHandlers } from "./llm-generate-text"
 import { initMockData } from "./mock-data"
 import { newUserGuide } from "./new-user-guide"
 import { proxyFetch } from "./proxy-fetch"
+import { setupSelectionToolbarHiddenUntilReload } from "./selection-toolbar-hidden"
 import { setupSidePanelMessageHandler } from "./side-panel"
 import {
   setUpPdfTranslation,
@@ -117,6 +118,7 @@ export default defineBackground({
     newUserGuide()
     setupAnalyticsMessageHandlers()
     translationMessage()
+    setupSelectionToolbarHiddenUntilReload()
     registerActionIconListeners()
 
     // Register context menu listeners synchronously

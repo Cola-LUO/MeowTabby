@@ -24,6 +24,9 @@ import type { EdgeTTSVoice } from "@/utils/server/edge-tts/types"
 import { defineExtensionMessaging } from "@webext-core/messaging"
 
 export interface ProtocolMap {
+  hideSelectionToolbarUntilReload: () => void
+  isSelectionToolbarHiddenUntilReload: () => boolean
+  selectionToolbarHiddenUntilReload: () => void
   // navigation
   getSenderTabUrl: () => string | null
   openPage: (data: { url: string; active?: boolean }) => void

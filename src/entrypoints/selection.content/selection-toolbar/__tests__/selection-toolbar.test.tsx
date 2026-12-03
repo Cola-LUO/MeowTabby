@@ -1311,7 +1311,7 @@ describe("selectionToolbar - positioning logic", () => {
 
     expect(toolbar).toHaveClass("pointer-events-auto", "opacity-100")
     expect(toolbar).not.toHaveAttribute("inert")
-    expect(screen.getByTitle("Close selection toolbar")).toBeEnabled()
+    expect(screen.getByTitle("options.selectionToolbar.closeMenu.title")).toBeEnabled()
     expect(toolbar.style.left).toBe("200px")
     expect(toolbar.style.top).toBe("25px")
     expect(screen.getByTestId("selection-session")).toHaveTextContent(MOCK_SELECTED_TEXT)

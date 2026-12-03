@@ -26,7 +26,7 @@ export function matchDomainPattern(url: string, pattern: string): boolean {
 
   const urlObj = new URL(url)
   const hostname = urlObj.hostname.toLowerCase()
-  const patternLower = pattern.toLowerCase().trim()
+  const patternLower = pattern.toLowerCase().trim().replace(/^\*\./, "")
 
   if (hostname === patternLower) {
     return true
@@ -37,4 +37,15 @@ export function matchDomainPattern(url: string, pattern: string): boolean {
   }
 
   return false
+}
+
+/** 保存包含子域名的站点规则，同时兼容已有裸域名规则。 */
+export function addSitePattern(patterns: readonly string[], hostname: string): string[] {
+  const host = hostname.trim().toLowerCase()
+  if (!host) return [...patterns]
+  const isAddress = host.includes(":") || /^\d+\.\d+\.\d+\.\d+$/.test(host)
+  const pattern = isAddress ? host : `*.${host}`
+  return patterns.some((item) => item.toLowerCase().trim().replace(/^\*\./, "") === host)
+    ? [...patterns]
+    : [...patterns, pattern]
 }

@@ -16,7 +16,7 @@ import { DEFAULT_CONFIG } from "@/utils/constants/config"
 import { DEFAULT_PROVIDER_CONFIG } from "@/utils/constants/providers"
 import { getBuiltInDictionaryAction } from "@/utils/custom-actions"
 import { buildContextSnapshot, createRangeSnapshot, normalizeSelectedText } from "../../utils"
-import { setSelectionStateAtom } from "../atoms"
+import { isSelectionToolbarHiddenUntilReloadAtom, setSelectionStateAtom } from "../atoms"
 import { SelectionToolbarCustomActionButtons } from "../custom-action-button"
 import { SelectionCustomActionProvider } from "../custom-action-button/provider"
 import { SelectionToolbar } from "../index"
@@ -609,6 +609,7 @@ async function openTooltip(trigger: HTMLElement) {
 
 describe("selection toolbar requests", () => {
   beforeEach(() => {
+    onMessageMock.mockReturnValue(() => {})
     hotkeyRegisterMock.mockReturnValue({
       unregister: hotkeyUnregisterMock,
     })
@@ -630,6 +631,66 @@ describe("selection toolbar requests", () => {
     document.body.innerHTML = ""
     window.getSelection = originalGetSelection
     vi.resetAllMocks()
+  })
+
+  it.each(["all-sites", "until-reload", "legacy"] as const)(
+    "renders the toolbar according to %s visibility",
+    async (mode) => {
+      const config = cloneConfig(DEFAULT_CONFIG)
+      if (mode === "all-sites") config.selectionToolbar.visible = false
+      if (mode === "legacy") delete config.selectionToolbar.visible
+      storageConfig = config
+      const store = createStore()
+      store.set(configAtom, config)
+      store.set(isSelectionToolbarHiddenUntilReloadAtom, mode === "until-reload")
+      renderWithProviders(<SelectionToolbar />, store)
+
+      await waitFor(() => {
+        const surface = document.querySelector("[data-slot='selection-toolbar-surface']")
+        expect(surface !== null).toBe(mode === "legacy")
+      })
+    },
+  )
+
+  it.each([
+    ["all-sites", "shortcut"],
+    ["until-reload", "shortcut"],
+    ["all-sites", "context-menu"],
+    ["until-reload", "context-menu"],
+  ] as const)("keeps %s hidden while %s translation works", async (mode, entry) => {
+    translateTextCoreMock.mockResolvedValue("Hidden toolbar result")
+    const paragraph = document.createElement("p")
+    paragraph.textContent = "Selected text inside a paragraph."
+    document.body.appendChild(paragraph)
+    const config = cloneConfig(DEFAULT_CONFIG)
+    if (mode === "all-sites") config.selectionToolbar.visible = false
+    storageConfig = config
+    const store = createStore()
+    store.set(configAtom, config)
+    store.set(isSelectionToolbarHiddenUntilReloadAtom, mode === "until-reload")
+    setSelectionState(store, { text: "Selected text", range: createRangeFor(paragraph) })
+    renderWithProviders(<SelectionToolbar />, store)
+
+    expect(document.querySelector("[data-slot='selection-toolbar-surface']")).toBeNull()
+    if (entry === "shortcut") {
+      const callback = await getRegisteredShortcutCallback()
+      await act(async () => {
+        callback()
+        await Promise.resolve()
+      })
+    } else {
+      act(() => {
+        paragraph.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 }))
+      })
+      const handler = getRegisteredMessageHandler("openSelectionTranslationFromContextMenu")
+      await act(async () => {
+        handler({ data: { selectionText: "Selected text" } })
+        await Promise.resolve()
+      })
+    }
+    await waitFor(() => expect(translateTextCoreMock).toHaveBeenCalledTimes(1))
+    expect(screen.getByTestId("translation-result").textContent).toBe("Hidden toolbar result")
+    expect(document.querySelector("[data-slot='selection-toolbar-surface']")).toBeNull()
   })
 
   it("does not rerun translation on passive config refresh, but reruns when request values change", async () => {

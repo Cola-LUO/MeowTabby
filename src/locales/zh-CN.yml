@@ -521,6 +521,9 @@ options:
         title: 朗读
         description: 在工具栏中显示朗读按钮，用于朗读选中的文本
     display:
+      visible:
+        title: "显示划词工具栏"
+        description: "选中文字时显示工具栏。隐藏后仍可使用快捷键和右键菜单。"
       title: 显示
       opacity:
         title: 透明度
@@ -531,8 +534,11 @@ options:
         enterUrlPattern: 输入网址模式
         urlPattern: 网址模式
     closeMenu:
-      disableForSite: 当前网站禁用
-      disableGlobally: 全局禁用
+      title: "隐藏划词工具栏"
+      untilReload: "隐藏：直到刷新页面"
+      onSite: "隐藏：此网站"
+      onAllSites: "隐藏：所有网站"
+      restoreHint: "可在「$1」中重新显示。"
     errors:
       customActionFailed: 自定义操作失败
       customActionFailedFallback: 自定义操作请求失败

@@ -138,6 +138,7 @@ export const DEFAULT_CONFIG: Config = {
   },
   selectionToolbar: {
     enabled: true,
+    visible: true,
     disabledSelectionToolbarPatterns: [],
     opacity: DEFAULT_SELECTION_OVERLAY_OPACITY,
     features: {

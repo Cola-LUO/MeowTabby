@@ -84,6 +84,28 @@ describe("selection toolbar page sections", () => {
     expect(translate).toBeChecked()
   })
 
+  it("restores a globally hidden toolbar without changing feature enablement", () => {
+    testState.selectionToolbar!.visible = false
+    render(<DisplaySection />)
+    const toggle = screen.getByRole("switch", {
+      name: "options.selectionToolbar.display.visible.title",
+    })
+    expect(toggle).not.toBeChecked()
+    fireEvent.click(toggle)
+    expect(setSelectionToolbarMock).toHaveBeenCalledWith({ visible: true })
+    expect(testState.selectionToolbar!.enabled).toBe(true)
+  })
+
+  it("shows the visibility setting as on for an old config without visible", () => {
+    delete testState.selectionToolbar!.visible
+    render(<DisplaySection />)
+    expect(
+      screen.getByRole("switch", {
+        name: "options.selectionToolbar.display.visible.title",
+      }),
+    ).toBeChecked()
+  })
+
   it("adds a disabled site without dropping the rest of the toolbar config", () => {
     const selectionToolbar = testState.selectionToolbar!
 
