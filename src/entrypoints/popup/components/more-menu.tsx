@@ -21,7 +21,7 @@ export function MoreMenu() {
         render={
           <button
             type="button"
-            className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 hover:bg-neutral-300 dark:hover:bg-neutral-700"
+            className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 hover:bg-[rgba(255,176,59,0.16)]"
           />
         }
       >
