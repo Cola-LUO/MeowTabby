@@ -16,6 +16,7 @@ const ORT_JSEP_WASM = "ort-wasm-simd-threaded.jsep.wasm"
 const ALLOWED_BUNDLED_API_KEYS = new Set(["WXT_POSTHOG_API_KEY"])
 const useLocalPackages = isLocalPackagesEnabled(process.env)
 const shouldSkipEnvValidation = process.env.WXT_SKIP_ENV_VALIDATION === "true"
+const useDevIcon = process.env.WXT_DEV_ICON === "true"
 // dev 浏览器固定用户数据目录：放在仓库外，避免 WXT 生成目录重建时被清掉
 const devBrowserProfile = path.resolve(homedir(), ".meowtabby-edge-dev-profile")
 // Root of the read-frog monorepo whose source is aliased in when developing
@@ -110,6 +111,18 @@ export default defineConfig({
   },
   hooks: {
     "build:publicAssets": (_wxt, files) => {
+      // 只替换本次构建的默认图标，保留翻译开启时的彩色图标。
+      if (useDevIcon) {
+        for (const file of files) {
+          if ("absoluteSrc" in file && /^icon\/(16|32|48|96|128)\.png$/.test(file.relativeDest)) {
+            file.absoluteSrc = path.resolve(
+              __dirname,
+              "assets/dev-icons",
+              path.basename(file.relativeDest),
+            )
+          }
+        }
+      }
       // 模型直接进入本次输出，不写 public，防止带模型/验证构建污染默认正式构建。
       for (let i = files.length - 1; i >= 0; i--)
         if (files[i]!.relativeDest.endsWith(".onnx")) files.splice(i, 1)
@@ -184,6 +197,24 @@ export default defineConfig({
       ],
     },
     plugins: [
+      ...(useDevIcon
+        ? [
+            {
+              name: "meowtabby-dev-icon",
+              enforce: "pre" as const,
+              resolveId(id: string) {
+                const original = path.resolve(__dirname, "src/assets/icons/meowtabby.png")
+                if (id.split("?")[0] === original) {
+                  return id.replace(
+                    original,
+                    path.resolve(__dirname, "src/assets/icons/meowtabby-dev.png"),
+                  )
+                }
+                return null
+              },
+            },
+          ]
+        : []),
       // Lets the runtime i18next facade (src/utils/i18n) `import` the `src/locales/*.yml`
       // files as JS objects so i18next can bundle them for runtime language switching.
       //
