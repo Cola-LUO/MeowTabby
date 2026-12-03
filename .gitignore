@@ -99,3 +99,6 @@ reference/
 
 # 含审核测试账号凭据，仅本地保留（2026-11-17 起不入库）
 /assets/store/meowtabby/审核测试说明.txt
+
+# 本地 logo 原始设计稿目录，不入库
+/src/assets/icons/TabbyMeow_logo原始版本制作/

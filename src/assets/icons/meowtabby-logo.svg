@@ -1,0 +1,173 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- Headphone headband (behind ears & head, lower than ear tips) -->
+  <path
+    d="M 96 244 C 102 146, 168 106, 248 106 C 328 106, 408 140, 428 248"
+    stroke="#6A240B"
+    stroke-width="32"
+    stroke-linecap="round"
+  />
+  <path
+    d="M 96 244 C 102 146, 168 106, 248 106 C 328 106, 408 140, 428 248"
+    stroke="#F9881F"
+    stroke-width="16"
+    stroke-linecap="round"
+  />
+  <!-- Inner dark rim of headband -->
+  <path
+    d="M 118 208 C 132 142, 184 122, 248 122 C 314 122, 372 144, 398 212"
+    stroke="#6A240B"
+    stroke-width="8"
+    stroke-linecap="round"
+  />
+
+  <!-- Left earcup (tucked behind left cheek) -->
+  <g transform="translate(88, 294) rotate(-8)">
+    <ellipse cx="0" cy="0" rx="30" ry="52" fill="#F9881F" stroke="#6A240B" stroke-width="11" />
+    <ellipse cx="5" cy="0" rx="17" ry="36" fill="#FFA834" stroke="#6A240B" stroke-width="7" />
+  </g>
+
+  <!-- Cat head silhouette (3/4 left-facing pose) -->
+  <defs>
+    <path
+      id="cat-head-path"
+      d="M 116 212
+         C 108 148, 118 88, 138 82
+         C 158 76, 190 112, 212 142
+         C 232 138, 250 138, 270 142
+         C 304 102, 348 68, 374 76
+         C 398 84, 412 142, 402 214
+         C 424 250, 428 298, 414 340
+         C 394 404, 330 436, 244 436
+         C 156 436, 98 394, 86 326
+         C 78 284, 88 242, 116 212 Z"
+    />
+    <clipPath id="head-clip">
+      <use href="#cat-head-path" />
+    </clipPath>
+  </defs>
+
+  <!-- Cat head base fill -->
+  <use href="#cat-head-path" fill="#FFA52A" />
+
+  <g clip-path="url(#head-clip)">
+    <!-- Lower cream fur (peak shifted left around nose x=226) -->
+    <path
+      d="M 70 308
+         C 112 296, 152 296, 182 284
+         C 202 276, 214 268, 226 268
+         C 240 268, 258 278, 286 294
+         C 324 316, 366 326, 420 356
+         L 430 450 L 70 450 Z"
+      fill="#FFFAD4"
+    />
+
+    <!-- Forehead tabby stripes (shifted left, matching 3/4 pose) -->
+    <path
+      d="M 196 140 C 190 160, 189 180, 195 188 C 201 193, 208 178, 213 139 Z"
+      fill="#F76C1B"
+    />
+    <path
+      d="M 226 138 C 220 166, 218 192, 225 200 C 233 204, 241 182, 247 138 Z"
+      fill="#F76C1B"
+    />
+    <path
+      d="M 258 140 C 252 164, 249 184, 256 192 C 263 196, 272 176, 279 141 Z"
+      fill="#F76C1B"
+    />
+
+    <!-- Side tabby cheek stripes -->
+    <path
+      d="M 78 282 C 98 282, 122 288, 130 295 C 130 301, 108 302, 78 298 Z"
+      fill="#F76C1B"
+    />
+    <path
+      d="M 404 282 C 378 278, 344 282, 332 290 C 330 296, 360 300, 404 298 Z"
+      fill="#F76C1B"
+    />
+  </g>
+
+  <!-- Head outline -->
+  <use href="#cat-head-path" fill="none" stroke="#6A240B" stroke-width="11.5" stroke-linejoin="round" />
+
+  <!-- Inner ears (asymmetric 3/4 view) -->
+  <path
+    d="M 140 182 C 136 150, 138 122, 145 118 C 152 114, 172 134, 184 152 Z"
+    fill="#FFF8C9"
+  />
+  <path
+    d="M 366 184 C 372 146, 370 116, 360 112 C 350 108, 324 134, 308 156 Z"
+    fill="#FFF8C9"
+  />
+
+  <!-- Cheek blushes (shifted left with face) -->
+  <ellipse cx="140" cy="322" rx="25" ry="18" fill="#FFB85C" />
+  <ellipse cx="316" cy="322" rx="27" ry="19" fill="#FFB85C" />
+
+  <!-- Eyes (shifted left with face) -->
+  <ellipse cx="174" cy="276" rx="21" ry="23" fill="#5E1D09" />
+  <circle cx="182" cy="267" r="5.5" fill="#FFFFFF" />
+
+  <ellipse cx="286" cy="276" rx="22" ry="23.5" fill="#5E1D09" />
+  <circle cx="294" cy="267" r="5.5" fill="#FFFFFF" />
+
+  <!-- Nose (shifted left to x=226) -->
+  <path
+    d="M 211 290 C 211 284, 241 284, 241 290 C 241 297, 232 304, 226 304 C 220 304, 211 297, 211 290 Z"
+    fill="#F76C1B"
+  />
+
+  <!-- Mouth (:3) centered at x=226 -->
+  <path
+    d="M 226 303 L 226 315"
+    stroke="#5E1D09"
+    stroke-width="8"
+    stroke-linecap="round"
+  />
+  <path
+    d="M 196 317 C 196 335, 224 335, 226 315 C 228 335, 256 335, 256 317"
+    stroke="#5E1D09"
+    stroke-width="8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Right earcup (foreground 3D) -->
+  <g transform="translate(426, 298) rotate(-6)">
+    <ellipse cx="-14" cy="0" rx="44" ry="66" fill="#F9881F" stroke="#6A240B" stroke-width="11.5" />
+    <ellipse cx="14" cy="0" rx="32" ry="54" fill="#FFC93C" stroke="#6A240B" stroke-width="11.5" />
+    <path
+      d="M 24 -24 A 13 24 0 1 0 24 24"
+      stroke="#6A240B"
+      stroke-width="9"
+      stroke-linecap="round"
+    />
+    <ellipse cx="27" cy="0" rx="9" ry="20" fill="#FFFAD4" />
+  </g>
+
+  <!-- Whiskers (in front of earcups) -->
+  <path
+    d="M 124 322 C 94 320, 64 322, 42 327"
+    stroke="#5E1D09"
+    stroke-width="7.5"
+    stroke-linecap="round"
+  />
+  <path
+    d="M 124 344 C 98 350, 74 362, 56 374"
+    stroke="#5E1D09"
+    stroke-width="7.5"
+    stroke-linecap="round"
+  />
+
+  <path
+    d="M 332 322 C 360 320, 388 321, 412 325"
+    stroke="#5E1D09"
+    stroke-width="7.5"
+    stroke-linecap="round"
+  />
+  <path
+    d="M 334 343 C 356 349, 376 357, 394 366"
+    stroke="#5E1D09"
+    stroke-width="7.5"
+    stroke-linecap="round"
+  />
+</svg>
