@@ -1,3 +1,5 @@
+import { MAX_CHARS_CJK, MAX_WORDS, PAUSE_TIMEOUT_MS } from "./subtitles"
+
 export const WEB_PAGE_PROMPT_TOKENS = [
   "targetLanguage",
   "input",
@@ -168,6 +170,18 @@ export const DEFAULT_SUBTITLE_TRANSLATE_PROMPTS_CONFIG = {
  * the marker and silently dropped paragraphs that needed translating. See
  * DEFAULT_SENTINEL_TRANSLATE_PROMPT for the measurements.
  */
+export const DEFAULT_SUBTITLE_BATCH_TRANSLATE_PROMPT = `## Numbered Subtitle Translation Rules
+Each input subtitle has a numbered marker on its own line: [1], [2], and so on.
+Translate EVERY numbered subtitle, including repetitions and short lines.
+Keep every marker exactly once, in order, on its own line, followed by that subtitle's translation.
+Do not merge, omit, reorder, or add subtitles. Do not use %% as a separator.
+
+Example output:
+[1]
+Translation of the first subtitle
+[2]
+Translation of the second subtitle`
+
 export const DEFAULT_BATCH_TRANSLATE_PROMPT = `## Multi-paragraph Translation Rules
 1. If input contains a standalone line containing only ${BATCH_SEPARATOR}, use a standalone ${BATCH_SEPARATOR} line in your output. If input has no standalone ${BATCH_SEPARATOR} line, don't use ${BATCH_SEPARATOR} in your output.
 2. **CRITICAL**: Treat ${BATCH_SEPARATOR} as a separator only when it appears on its own line. Do not treat ${BATCH_SEPARATOR} as a separator when it appears inside normal text, code, quotes, or punctuation.
@@ -279,13 +293,12 @@ Hello world.
 2000 --> 3500
 This is a sentence.
 
-## Rules
-1. **Complete sentences only** - Each cue must be a COMPLETE, standalone sentence that expresses a full thought.
-2. **Never split at incomplete clauses** - A clause that cannot stand alone as a complete thought MUST be merged with the clause it depends on. Signs of incomplete clauses:
-   - Sets up a condition, time, or reason but doesn't state the result/consequence
-   - Ends with a conjunction or leaves an expectation unfulfilled
-   - Would sound unfinished if spoken alone
-   Example: "When Moses left Egypt" is INCOMPLETE - it sets up a time but doesn't say what happened.
+## Rules (priority order: earlier rules win)
+1. **Readable length first** - Each cue may contain at most ${MAX_WORDS} words, or ${MAX_CHARS_CJK} characters for Chinese, Japanese, Korean and other languages written without spaces. Split long sentences at natural clause boundaries instead of exceeding this limit.
+   - If a single input fragment already exceeds the limit, preserve that fragment alone: it has no internal timestamps to split safely.
+   - Never merge across a silence longer than ${PAUSE_TIMEOUT_MS} ms, including repeated text after the silence.
+2. **Complete sentences within the length limit** - Merge dependent clauses only when the merged cue stays within the length limit. If the full sentence is too long, keep the most natural clause boundary rather than merging every clause.
+   Example: "When Moses left Egypt" should join the following clause only if they fit the limit and do not cross a long silence.
 3. **Timestamp extraction algorithm** - For EACH sentence:
    - Find the FIRST word of the sentence in the input array → use its "s" value as START time
    - Find the LAST word of the sentence in the input array → use its "e" value as END time

@@ -83,6 +83,7 @@ describe("universalVideoAdapter", () => {
     subtitlesStore.set(currentTimeMsAtom, 0)
     vi.stubGlobal("document", {
       title: "Test video",
+      getElementById: vi.fn<(...args: any[]) => any>(() => null),
       querySelector: vi.fn<(...args: any[]) => any>(() => null),
     })
     mocks.getLocalConfig.mockResolvedValue({
@@ -96,6 +97,7 @@ describe("universalVideoAdapter", () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     subtitlesStore.set(adPlayingAtom, false)
     vi.unstubAllGlobals()
   })
@@ -110,6 +112,7 @@ describe("universalVideoAdapter", () => {
     const player = {} as HTMLElement
     vi.stubGlobal("document", {
       title: "Test video",
+      getElementById: vi.fn<(...args: any[]) => any>(() => null),
       querySelector: vi.fn<(selector: string) => Element | null>(() => player),
     })
     ;(adapter as any).config.isAdPlaying = vi.fn<() => boolean>(() => playing)
@@ -429,5 +432,25 @@ describe("universalVideoAdapter", () => {
       { text: "recut", start: 1000, end: 2000 },
       { text: "after", start: 2000, end: 3000 },
     ])
+  })
+  it("销毁后模型解析才返回时，不重新创建旧视频翻译任务", async () => {
+    const { adapter } = createAdapter([{ text: "old", start: 0, end: 1000 }])
+    attachScheduler(adapter, true)
+    let releaseProvider!: (value: unknown) => void
+    mocks.resolveSubtitlesProviderRef.mockReturnValueOnce(
+      new Promise((resolve) => {
+        releaseProvider = resolve
+      }),
+    )
+    const start = vi.spyOn(TranslationCoordinator.prototype, "start").mockImplementation(() => {})
+    const task = (adapter as any).processTranslatedSubtitles()
+    await Promise.resolve()
+    await Promise.resolve()
+    adapter.destroy()
+    releaseProvider(null)
+    await task
+    expect(start).not.toHaveBeenCalled()
+    expect((adapter as any).translationCoordinator).toBeNull()
+    expect(subtitlesStore.get(sourceTrackAtom)).toEqual([])
   })
 })

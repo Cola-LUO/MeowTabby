@@ -7,10 +7,9 @@ import type { YoutubeTimedText } from "./types"
 const NOISE_PATTERNS = [
   /\[.*?\]/g, // [Music], [Applause], [Speaker 1], etc.
   /\(.*?\)/g, // (Music), (Applause), etc.
-  /♪.*?♪/g, // ♪ Music ♪
-  /🎵.*?🎵/g, // 🎵 Music 🎵
-  /🎶.*?🎶/g, // 🎶 Music 🎶
 ]
+
+const MUSIC_NOTES_PATTERN = /[♪🎵🎶]/gu
 
 function filterNoiseText(text: string): string {
   let result = text
@@ -29,7 +28,8 @@ export function filterNoiseFromEvents(events: YoutubeTimedText[]): YoutubeTimedT
         ...seg,
         utf8: filterNoiseText(seg.utf8),
       }))
-      .filter((seg) => seg.utf8.trim().length > 0)
+      // 音符可能包着歌词，只删除没有文字的纯音符片段。
+      .filter((seg) => seg.utf8.replace(MUSIC_NOTES_PATTERN, "").trim().length > 0)
 
     return { ...event, segs: filteredSegs }
   })

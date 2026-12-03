@@ -13,6 +13,8 @@ export const REQUEST_RECORD_MAX_AGE_DAYS = 120
 
 export const SUMMARY_CACHE_CLEANUP_ALARM = "summary-cache-cleanup"
 export const SUMMARY_CACHE_MAX_AGE_MINUTES = 7 * 24 * 60
+export const AI_SEGMENTATION_CACHE_CLEANUP_ALARM = "ai-segmentation-cache-cleanup"
+export const AI_SEGMENTATION_CACHE_MAX_AGE_MINUTES = 7 * 24 * 60
 
 export async function setUpDatabaseCleanup() {
   // Set up periodic alarms (only if they don't exist)
@@ -41,6 +43,12 @@ export async function setUpDatabaseCleanup() {
   }
 
   // Register the alarm listener
+  if (!(await browser.alarms.get(AI_SEGMENTATION_CACHE_CLEANUP_ALARM))) {
+    void browser.alarms.create(AI_SEGMENTATION_CACHE_CLEANUP_ALARM, {
+      delayInMinutes: 1,
+      periodInMinutes: CHECK_INTERVAL_MINUTES,
+    })
+  }
   browser.alarms.onAlarm.addListener(async (alarm) => {
     if (alarm.name === TRANSLATION_CACHE_CLEANUP_ALARM) {
       await cleanupOldTranslationCache()
@@ -48,6 +56,13 @@ export async function setUpDatabaseCleanup() {
       await cleanupOldRequestRecords()
     } else if (alarm.name === SUMMARY_CACHE_CLEANUP_ALARM) {
       await cleanupOldSummaryCache()
+    } else if (alarm.name === AI_SEGMENTATION_CACHE_CLEANUP_ALARM) {
+      try {
+        const cutoff = new Date(Date.now() - AI_SEGMENTATION_CACHE_MAX_AGE_MINUTES * 60_000)
+        await db.aiSegmentationCache.where("createdAt").below(cutoff).delete()
+      } catch (error) {
+        logger.error("AI断句缓存过期清理失败", error)
+      }
     }
   })
 }

@@ -5,8 +5,21 @@ export interface PotToken {
   potc: string | null
 }
 
+function getUrlVideoId(url: string): string | null | undefined {
+  try {
+    return new URL(url).searchParams.get("v")
+  } catch {
+    return undefined
+  }
+}
+
 export function extractPotToken(selectedTrack: CaptionTrack, playerData: PlayerData): PotToken {
-  const { audioCaptionTracks, cachedTimedtextUrl } = playerData
+  const { cachedTimedtextUrl } = playerData
+  // 广告与正片会共用播放器，但字幕令牌只能用于它所属的视频。
+  const audioCaptionTracks = playerData.audioCaptionTracks.filter((track) => {
+    const videoId = getUrlVideoId(track.url)
+    return videoId === null || videoId === playerData.videoId
+  })
 
   if (audioCaptionTracks.length > 0) {
     let matchedTrack: AudioCaptionTrack | undefined = audioCaptionTracks.find(
@@ -20,11 +33,7 @@ export function extractPotToken(selectedTrack: CaptionTrack, playerData: PlayerD
     }
 
     if (!matchedTrack) {
-      matchedTrack = audioCaptionTracks.find((t) => t.languageCode === selectedTrack.languageCode)
-    }
-
-    if (!matchedTrack) {
-      matchedTrack = audioCaptionTracks[0]
+      matchedTrack = audioCaptionTracks.find((t) => getUrlVideoId(t.url) === playerData.videoId)
     }
 
     if (matchedTrack?.url) {

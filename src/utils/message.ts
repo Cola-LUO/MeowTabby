@@ -25,6 +25,7 @@ import { defineExtensionMessaging } from "@webext-core/messaging"
 
 export interface ProtocolMap {
   // navigation
+  getSenderTabUrl: () => string | null
   openPage: (data: { url: string; active?: boolean }) => void
   openOptionsPage: (data?: { route?: `/${string}` }) => void
   toggleSidePanel: (data?: { source?: "content-script" | "extension-user-action" }) => Promise<

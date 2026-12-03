@@ -180,11 +180,11 @@ export class SubtitlesScheduler {
     this.clearErrorAutoHide()
     this.currentState = {
       state,
-      message: data?.message,
+      ...data,
     }
     this.updateState()
 
-    if (state === "error") {
+    if (state === "error" && !data?.persistent) {
       this.errorAutoHideTimeoutId = setTimeout(() => {
         if (this.currentState.state === "error") {
           this.setState("idle")

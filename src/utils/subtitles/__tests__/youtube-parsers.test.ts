@@ -413,6 +413,21 @@ describe("youTube Subtitle Parsers", () => {
   })
 
   describe("scrolling ASR Parser", () => {
+    it("keeps a final text segment visible for the event duration", () => {
+      const events: YoutubeTimedText[] = [
+        {
+          tStartMs: 1000,
+          dDurationMs: 3000,
+          wWinId: 1,
+          segs: [{ utf8: "Hello world.", tOffsetMs: 0 }],
+        },
+      ]
+
+      expect(parseScrollingAsrSubtitles(events, "en")).toEqual([
+        { text: "Hello world.", start: 1000, end: 4000 },
+      ])
+    })
+
     it("should split at sentence boundary within event", () => {
       // When sentence ends and more text follows in same event, split immediately
       const events: YoutubeTimedText[] = [
@@ -482,8 +497,8 @@ describe("youTube Subtitle Parsers", () => {
       expect(result).toHaveLength(1)
       expect(result[0]!.text).toBe("テスト文章。")
       expect(result[0]!.start).toBe(1000)
-      // end = last seg start (3000 + 500) + ESTIMATED_WORD_DURATION_MS (200) = 3700
-      expect(result[0]!.end).toBe(3700)
+      // 最后一段沿用事件的结束时间，不能用固定200毫秒提前截断。
+      expect(result[0]!.end).toBe(5000)
     })
 
     it("should split on sentence boundary with separator events", () => {

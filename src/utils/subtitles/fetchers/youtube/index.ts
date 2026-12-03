@@ -7,12 +7,18 @@ import {
   ENSURE_SUBTITLES_RESPONSE_TYPE,
   FETCH_RETRY_DELAY_MS,
   MAX_FETCH_RETRIES,
+  MAX_PLAYER_RESPONSE_WAIT_ATTEMPTS,
+  MAX_PLAYER_WAIT_ATTEMPTS,
   MAX_POT_WAIT_ATTEMPTS,
+  MAX_SELECTED_TRACK_WAIT_ATTEMPTS,
   MAX_STATE_WAIT_ATTEMPTS,
   PLAYER_DATA_REQUEST_TYPE,
   PLAYER_DATA_RESPONSE_TYPE,
+  PLAYER_RESPONSE_PENDING_ERROR,
+  PLAYER_WAIT_INTERVAL_MS,
   POST_MESSAGE_TIMEOUT_MS,
   POT_WAIT_INTERVAL_MS,
+  SELECTED_TRACK_WAIT_INTERVAL_MS,
   STATE_WAIT_INTERVAL_MS,
   WAIT_TIMEDTEXT_REQUEST_TYPE,
   WAIT_TIMEDTEXT_RESPONSE_TYPE,
@@ -70,6 +76,7 @@ export class YoutubeSubtitlesFetcher implements SubtitlesFetcher {
   private sourceLanguage: string = ""
   private cachedTrackHash: string | null = null
   private preSegmented: boolean = false
+  private lookupGeneration = 0
 
   async fetch(): Promise<SubtitlesFragment[]> {
     const videoId = getYoutubeVideoId()
@@ -117,6 +124,7 @@ export class YoutubeSubtitlesFetcher implements SubtitlesFetcher {
     this.sourceLanguage = ""
     this.cachedTrackHash = null
     this.preSegmented = false
+    this.lookupGeneration++
   }
 
   async hasAvailableSubtitles(): Promise<boolean> {
@@ -125,13 +133,36 @@ export class YoutubeSubtitlesFetcher implements SubtitlesFetcher {
       return false
     }
 
-    const response = await this.requestPlayerData(videoId)
-    return (
-      response.success &&
-      response.data !== null &&
-      response.data !== undefined &&
-      response.data.captionTracks.length > 0
-    )
+    const response = await this.waitForPlayerData(videoId)
+    if (!response.success || !response.data) {
+      throw new OverlaySubtitlesError(i18n.t("subtitles.errors.fetchSubTimeout"))
+    }
+    return response.data.captionTracks.length > 0
+  }
+
+  private async waitForPlayerData(videoId: string) {
+    const generation = this.lookupGeneration
+    let response = await this.requestPlayerData(videoId)
+    for (let attempt = 1; ; attempt++) {
+      const maxAttempts =
+        response.error === PLAYER_RESPONSE_PENDING_ERROR
+          ? MAX_PLAYER_RESPONSE_WAIT_ATTEMPTS
+          : MAX_PLAYER_WAIT_ATTEMPTS
+      if (
+        response.success ||
+        response.error === "TIMEOUT" ||
+        attempt >= maxAttempts ||
+        getYoutubeVideoId() !== videoId ||
+        generation !== this.lookupGeneration
+      ) {
+        return response
+      }
+      await sleep(PLAYER_WAIT_INTERVAL_MS)
+      if (getYoutubeVideoId() !== videoId || generation !== this.lookupGeneration) {
+        return response
+      }
+      response = await this.requestPlayerData(videoId)
+    }
   }
 
   async shouldUseSameTrack(): Promise<boolean> {
@@ -153,7 +184,7 @@ export class YoutubeSubtitlesFetcher implements SubtitlesFetcher {
       return null
     }
 
-    const response = await this.requestPlayerData(videoId)
+    const response = await this.waitForPlayerData(videoId)
     if (!response.success || !response.data) {
       return null
     }
@@ -184,7 +215,7 @@ export class YoutubeSubtitlesFetcher implements SubtitlesFetcher {
       }
     }
 
-    const playerData = response.data
+    const playerData = await this.ensureTrackSelection(videoId, response.data)
     const track = this.selectTrack(playerData)
     const currentHash = this.buildTrackHash(videoId, track)
 
@@ -245,6 +276,30 @@ export class YoutubeSubtitlesFetcher implements SubtitlesFetcher {
     }
   }
 
+  private async ensureTrackSelection(videoId: string, playerData: PlayerData): Promise<PlayerData> {
+    if (
+      playerData.captionTracks.length === 0 ||
+      playerData.selectedTrackVssId ||
+      playerData.selectedTrackLanguageCode ||
+      this.getDefaultTrack(playerData)
+    ) {
+      return playerData
+    }
+    const generation = this.lookupGeneration
+    await this.ensureSubtitlesEnabled(videoId)
+    let latest = playerData
+    for (let attempt = 0; attempt < MAX_SELECTED_TRACK_WAIT_ATTEMPTS; attempt++) {
+      if (getYoutubeVideoId() !== videoId || generation !== this.lookupGeneration) return latest
+      const response = await this.requestPlayerData(videoId)
+      if (response.success && response.data) {
+        latest = response.data
+        if (latest.selectedTrackVssId || latest.selectedTrackLanguageCode) return latest
+      }
+      await sleep(SELECTED_TRACK_WAIT_INTERVAL_MS)
+    }
+    return latest
+  }
+
   private async getPlayerDataWithPot(videoId: string): Promise<PlayerData> {
     const response = await this.requestPlayerData(videoId)
 
@@ -254,7 +309,7 @@ export class YoutubeSubtitlesFetcher implements SubtitlesFetcher {
 
     let playerData = response.data
 
-    if (this.hasPotInAudioTracks(playerData) || playerData.cachedTimedtextUrl) {
+    if (this.hasUsablePot(playerData)) {
       return playerData
     }
 
@@ -262,14 +317,14 @@ export class YoutubeSubtitlesFetcher implements SubtitlesFetcher {
       return playerData
     }
 
-    await this.ensureSubtitlesEnabled()
+    await this.ensureSubtitlesEnabled(videoId)
 
     for (let i = 0; i < MAX_POT_WAIT_ATTEMPTS; i++) {
       await sleep(POT_WAIT_INTERVAL_MS)
       const pollResponse = await this.requestPlayerData(videoId)
       if (pollResponse.success && pollResponse.data) {
         playerData = pollResponse.data
-        if (this.hasPotInAudioTracks(playerData) || playerData.cachedTimedtextUrl) {
+        if (this.hasUsablePot(playerData)) {
           return playerData
         }
       }
@@ -292,14 +347,9 @@ export class YoutubeSubtitlesFetcher implements SubtitlesFetcher {
     return this.fetchWithRetry(url)
   }
 
-  private hasPotInAudioTracks(playerData: PlayerData): boolean {
-    return playerData.audioCaptionTracks.some((t) => {
-      try {
-        return new URL(t.url).searchParams.has("pot")
-      } catch {
-        return false
-      }
-    })
+  private hasUsablePot(playerData: PlayerData): boolean {
+    const track = this.selectTrack(playerData)
+    return track !== null && extractPotToken(track, playerData).pot !== null
   }
 
   private async waitForTimedtextUrl(videoId: string): Promise<string | null> {
@@ -323,9 +373,10 @@ export class YoutubeSubtitlesFetcher implements SubtitlesFetcher {
     return { success: resp.success, error: resp.error, data: resp.data }
   }
 
-  private async ensureSubtitlesEnabled(): Promise<void> {
+  private async ensureSubtitlesEnabled(videoId: string): Promise<void> {
     await postMessageRequest(ENSURE_SUBTITLES_RESPONSE_TYPE, {
       type: ENSURE_SUBTITLES_REQUEST_TYPE,
+      videoId,
     })
   }
 
@@ -355,6 +406,9 @@ export class YoutubeSubtitlesFetcher implements SubtitlesFetcher {
       if (selectedTrack) return selectedTrack
     }
 
+    const defaultTrack = this.getDefaultTrack(playerData)
+    if (defaultTrack) return defaultTrack
+
     // Priority 2: Human subtitles without name - these are typically the original
     // language subtitles uploaded by the video creator
     const humanExact = tracks.find((t) => t.kind !== "asr" && !t.name)
@@ -369,6 +423,11 @@ export class YoutubeSubtitlesFetcher implements SubtitlesFetcher {
     if (asr) return asr
 
     return tracks[0] ?? null
+  }
+
+  private getDefaultTrack(playerData: PlayerData): CaptionTrack | null {
+    const index = playerData.defaultCaptionTrackIndex
+    return index === undefined || index === null ? null : (playerData.captionTracks[index] ?? null)
   }
 
   private async fetchWithRetry(url: string): Promise<YoutubeTimedText[]> {
@@ -396,10 +455,10 @@ export class YoutubeSubtitlesFetcher implements SubtitlesFetcher {
           }
         }
 
-        const data = await response.json()
+        const data = await response.json().catch(() => null)
         const parsed = youtubeSubtitlesResponseSchema.safeParse(data)
         if (!parsed.success) {
-          throw new Error("Invalid response format")
+          throw new Error(i18n.t("subtitles.errors.invalidResponse"))
         }
 
         return parsed.data.events

@@ -7,6 +7,7 @@ import { YoutubeSubtitlesFetcher } from "../fetchers/youtube"
 describe("youtube subtitles fetcher", () => {
   afterEach(() => {
     document.body.innerHTML = ""
+    vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
@@ -419,5 +420,204 @@ describe("youtube subtitles fetcher", () => {
       { text: "I agree.", start: 0, end: 500 },
       { text: "It is true.", start: 500, end: 1000 },
     ])
+  })
+
+  function openYoutubeVideo() {
+    Object.defineProperty(window, "location", {
+      value: {
+        href: "https://www.youtube.com/watch?v=test123",
+        search: "?v=test123",
+        origin: "https://www.youtube.com",
+        pathname: "/watch",
+        hostname: "www.youtube.com",
+      },
+      writable: true,
+    })
+  }
+
+  function captionPlayerData() {
+    return {
+      videoId: "test123",
+      captionTracks: [
+        {
+          baseUrl: "https://www.youtube.com/api/timedtext?v=test123&lang=en",
+          languageCode: "en",
+          vssId: ".en",
+          name: { simpleText: "English" },
+        },
+        {
+          baseUrl: "https://www.youtube.com/api/timedtext?v=test123&lang=ja",
+          languageCode: "ja",
+          vssId: ".ja",
+          name: { simpleText: "Japanese" },
+        },
+      ],
+      audioCaptionTracks: [],
+      device: null,
+      cver: null,
+      playerState: 1,
+      selectedTrackLanguageCode: null,
+      selectedTrackVssId: null,
+      defaultCaptionTrackIndex: 1,
+      cachedTimedtextUrl: null,
+    }
+  }
+
+  function respondToPlayerRequests(response: () => Record<string, unknown>) {
+    return vi.spyOn(window, "postMessage").mockImplementation((message: any) => {
+      if (message?.type !== PLAYER_DATA_REQUEST_TYPE) return
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          origin: window.location.origin,
+          data: {
+            type: PLAYER_DATA_RESPONSE_TYPE,
+            requestId: message.requestId,
+            ...response(),
+          },
+        }),
+      )
+    })
+  }
+
+  it("waits for the player to reach the current video instead of saying it has no subtitles", async () => {
+    vi.useFakeTimers()
+    openYoutubeVideo()
+    let requests = 0
+    respondToPlayerRequests(() => {
+      requests++
+      return requests === 1
+        ? { success: false, error: "VIDEO_ID_MISMATCH" }
+        : { success: true, data: captionPlayerData() }
+    })
+    const fetcher = new YoutubeSubtitlesFetcher()
+
+    const result = fetcher.hasAvailableSubtitles()
+    await vi.runAllTimersAsync()
+
+    await expect(result).resolves.toBe(true)
+    expect(requests).toBe(2)
+    fetcher.cleanup()
+  })
+
+  it("reports a player lookup timeout separately from a video without subtitles", async () => {
+    vi.useFakeTimers()
+    openYoutubeVideo()
+    respondToPlayerRequests(() => ({ success: false, error: "VIDEO_ID_MISMATCH" }))
+    const fetcher = new YoutubeSubtitlesFetcher()
+
+    const result = fetcher.hasAvailableSubtitles().catch((error: unknown) => error)
+    await vi.runAllTimersAsync()
+    expect(await result).toMatchObject({ message: "subtitles.errors.fetchSubTimeout" })
+    fetcher.cleanup()
+  })
+
+  it("keeps waiting while this video's player response is still pending", async () => {
+    vi.useFakeTimers()
+    openYoutubeVideo()
+    let requests = 0
+    respondToPlayerRequests(() => {
+      requests++
+      return requests <= 51
+        ? { success: false, error: "PLAYER_RESPONSE_PENDING" }
+        : { success: true, data: captionPlayerData() }
+    })
+    const fetcher = new YoutubeSubtitlesFetcher()
+
+    const result = fetcher.hasAvailableSubtitles().catch((error: unknown) => error)
+    await vi.runAllTimersAsync()
+    expect(await result).toBe(true)
+
+    expect(requests).toBe(52)
+    fetcher.cleanup()
+  })
+
+  it("stops querying a player after the fetcher is cleaned up", async () => {
+    vi.useFakeTimers()
+    openYoutubeVideo()
+    let requests = 0
+    respondToPlayerRequests(() => {
+      requests++
+      return { success: false, error: "VIDEO_ID_MISMATCH" }
+    })
+    const fetcher = new YoutubeSubtitlesFetcher()
+
+    const result = fetcher.hasAvailableSubtitles().catch((error: unknown) => error)
+    await Promise.resolve()
+    fetcher.cleanup()
+    await vi.runAllTimersAsync()
+    await result
+
+    expect(requests).toBe(1)
+  })
+
+  it("stops querying a previous video once the page navigates", async () => {
+    vi.useFakeTimers()
+    openYoutubeVideo()
+    let requests = 0
+    respondToPlayerRequests(() => {
+      requests++
+      return { success: false, error: "VIDEO_ID_MISMATCH" }
+    })
+    const fetcher = new YoutubeSubtitlesFetcher()
+
+    const result = fetcher.hasAvailableSubtitles().catch((error: unknown) => error)
+    await Promise.resolve()
+    window.location.href = "https://www.youtube.com/watch?v=next"
+    await vi.runAllTimersAsync()
+    await result
+
+    expect(requests).toBe(1)
+    fetcher.cleanup()
+  })
+
+  it("uses YouTube's default caption track when no track was selected by the viewer", async () => {
+    openYoutubeVideo()
+    respondToPlayerRequests(() => ({ success: true, data: captionPlayerData() }))
+    const network = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            events: [{ tStartMs: 0, dDurationMs: 1000, segs: [{ utf8: "Hello." }] }],
+          }),
+        ),
+    )
+    vi.spyOn(configStorage, "getLocalConfig").mockResolvedValue({
+      videoSubtitles: { aiSegmentation: false },
+    } as any)
+    const fetcher = new YoutubeSubtitlesFetcher()
+
+    await fetcher.fetch()
+
+    expect(fetcher.getSourceLanguage()).toBe("ja")
+    const request = network.mock.calls[0]![0]
+    const url =
+      typeof request === "string" ? request : request instanceof URL ? request.href : request.url
+    expect(new URL(url).searchParams.get("lang")).toBe("ja")
+    fetcher.cleanup()
+  })
+
+  it("shows a readable invalid-response error when YouTube returns empty caption bodies", async () => {
+    vi.useFakeTimers()
+    openYoutubeVideo()
+    const playerData = {
+      ...captionPlayerData(),
+      selectedTrackLanguageCode: "en",
+      selectedTrackVssId: ".en",
+      audioCaptionTracks: [
+        {
+          url: "https://www.youtube.com/api/timedtext?v=test123&lang=en&pot=token",
+          languageCode: "en",
+          vssId: ".en",
+        },
+      ],
+    }
+    respondToPlayerRequests(() => ({ success: true, data: playerData }))
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(""))
+    const fetcher = new YoutubeSubtitlesFetcher()
+
+    const result = fetcher.fetch().catch((error: unknown) => error)
+    await vi.runAllTimersAsync()
+    expect(await result).toMatchObject({ message: "subtitles.errors.invalidResponse" })
+    fetcher.cleanup()
   })
 })

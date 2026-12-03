@@ -2,6 +2,8 @@ import "@/utils/zod-config"
 import { defineContentScript } from "#imports"
 import { getLocalConfig } from "@/utils/config/storage"
 import { initI18n } from "@/utils/i18n"
+import { sendMessage } from "@/utils/message"
+import { getEffectiveSiteControlUrl, isSiteEnabled } from "@/utils/site-control"
 
 declare global {
   interface Window {
@@ -19,6 +21,22 @@ export default defineContentScript({
 
     const config = await getLocalConfig()
     if (!config?.videoSubtitles?.enabled) {
+      window.__MEOWTABBY_SUBTITLES_INJECTED__ = false
+      return
+    }
+    const frameUrl = getEffectiveSiteControlUrl(window.location.href)
+    let pageUrl = frameUrl
+    if (window !== window.top) {
+      try {
+        pageUrl = (await sendMessage("getSenderTabUrl")) ?? frameUrl
+      } catch {
+        // 扩展刚更新时后台可能暂不可达，仍保留当前页面的禁用规则。
+      }
+    }
+    if (
+      !isSiteEnabled(pageUrl, config) ||
+      (config.siteControl.mode !== "whitelist" && !isSiteEnabled(frameUrl, config))
+    ) {
       window.__MEOWTABBY_SUBTITLES_INJECTED__ = false
       return
     }

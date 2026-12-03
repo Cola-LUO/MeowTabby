@@ -19,6 +19,16 @@ interface MountSubtitlesUIOptions {
   menuBelow?: boolean
 }
 
+let mountedHost: HTMLElement | null = null
+
+export function unmountSubtitlesUI(): void {
+  const host = mountedHost ?? document.getElementById(MEOWTABBY_SUBTITLES_UI_HOST_ID)
+  mountedHost = null
+  if (!host) return
+  ;(host as any).__reactShadowContainerCleanup?.()
+  host.remove()
+}
+
 export async function mountSubtitlesUI({
   adapter,
   config,
@@ -33,17 +43,9 @@ export async function mountSubtitlesUI({
     parentEl.style.position = "relative"
   }
 
-  const existingHost = document.getElementById(
-    MEOWTABBY_SUBTITLES_UI_HOST_ID,
-  ) as HTMLDivElement | null
-  if (existingHost) {
-    if (existingHost.parentElement === parentEl) {
-      return
-    }
-
-    ;(existingHost as any).__reactShadowContainerCleanup?.()
-    existingHost.remove()
-  }
+  if (mountedHost?.parentElement === parentEl) return
+  // 同ID的旧节点可能来自Firefox更新前的脚本，不能当作当前实例继续复用。
+  unmountSubtitlesUI()
 
   const shadowHost = document.createElement("div")
   shadowHost.id = MEOWTABBY_SUBTITLES_UI_HOST_ID
@@ -55,7 +57,7 @@ export async function mountSubtitlesUI({
     right: 0;
     bottom: 0;
     pointer-events: none;
-    z-index: 9999;
+    z-index: 60;
     transition: bottom 0.2s ease-out;
     overflow: visible;
   `
@@ -80,13 +82,50 @@ export async function mountSubtitlesUI({
 
   const reactRoot = ReactDOM.createRoot(reactContainer)
   const cleanupToast = mountSubtitlesToast()
+  let clearReleasedClick: (() => void) | undefined
+  let cleaned = false
+
+  for (const type of ["click", "mousedown", "pointerdown", "dblclick"]) {
+    shadowHost.addEventListener(type, (event) => event.stopPropagation())
+  }
+  shadowHost.addEventListener(
+    "pointerdown",
+    () => {
+      clearReleasedClick?.()
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const swallow = (event: MouseEvent) => {
+        if (event.target instanceof Node && !shadowHost.contains(event.target)) {
+          event.stopPropagation()
+        }
+      }
+      const clear = () => {
+        clearTimeout(timer)
+        window.removeEventListener("click", swallow, { capture: true })
+        window.removeEventListener("pointerup", release, { capture: true })
+        window.removeEventListener("pointercancel", clear, { capture: true })
+        if (clearReleasedClick === clear) clearReleasedClick = undefined
+      }
+      const release = () => {
+        timer = setTimeout(clear, 0)
+      }
+      clearReleasedClick = clear
+      window.addEventListener("click", swallow, { capture: true, once: true })
+      window.addEventListener("pointerup", release, { capture: true, once: true })
+      window.addEventListener("pointercancel", clear, { capture: true, once: true })
+    },
+    { capture: true },
+  )
 
   ;(shadowHost as any).__reactShadowContainerCleanup = () => {
+    if (cleaned) return
+    cleaned = true
+    clearReleasedClick?.()
     cleanupToast()
     reactRoot?.unmount()
     hostBuilder.cleanup()
   }
 
+  mountedHost = shadowHost
   parentEl.appendChild(shadowHost)
 
   const app = (

@@ -22,14 +22,22 @@ describe("noise Filter", () => {
 
     it("should filter out music note annotations", () => {
       const events: YoutubeTimedText[] = [
-        { tStartMs: 0, dDurationMs: 1000, segs: [{ utf8: "♪ Music ♪" }] },
-        { tStartMs: 1000, dDurationMs: 1000, segs: [{ utf8: "🎵 Song 🎵" }] },
-        { tStartMs: 2000, dDurationMs: 1000, segs: [{ utf8: "🎶 Melody 🎶" }] },
+        { tStartMs: 0, dDurationMs: 1000, segs: [{ utf8: "♪ ♪" }] },
+        { tStartMs: 1000, dDurationMs: 1000, segs: [{ utf8: "🎵 🎵" }] },
+        { tStartMs: 2000, dDurationMs: 1000, segs: [{ utf8: "🎶 🎶" }] },
       ]
       const result = filterNoiseFromEvents(events)
       expect(result[0]!.segs).toHaveLength(0)
       expect(result[1]!.segs).toHaveLength(0)
       expect(result[2]!.segs).toHaveLength(0)
+    })
+
+    it("keeps sung lyrics wrapped in music notes", () => {
+      const events: YoutubeTimedText[] = [
+        { tStartMs: 1000, dDurationMs: 3000, segs: [{ utf8: "♪ Never give up ♪" }] },
+      ]
+
+      expect(filterNoiseFromEvents(events)[0]!.segs).toEqual(events[0]!.segs)
     })
 
     it("should keep text after removing speaker annotation", () => {

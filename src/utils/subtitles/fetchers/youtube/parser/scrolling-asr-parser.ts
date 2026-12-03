@@ -110,7 +110,14 @@ export function parseScrollingAsrSubtitles(
       }
 
       currentText += text
-      lastSegEnd = segStart + ESTIMATED_WORD_DURATION_MS
+      const nextSegOffsetMs = segs[i + 1]?.tOffsetMs
+      lastSegEnd =
+        nextSegOffsetMs !== undefined
+          ? Math.max(segStart + ESTIMATED_WORD_DURATION_MS, event.tStartMs + nextSegOffsetMs)
+          : Math.max(
+              segStart + ESTIMATED_WORD_DURATION_MS,
+              event.tStartMs + (event.dDurationMs ?? 0),
+            )
 
       const isSentenceEnd = SENTENCE_END_PATTERN.test(text.trim())
       const textLength = getTextLength(currentText, isCJK)

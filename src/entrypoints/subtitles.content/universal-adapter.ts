@@ -19,6 +19,7 @@ import { getDocumentDescription } from "@/utils/content/metadata"
 import { resolveLanguageCodeFromLocale } from "@/utils/content/page-language"
 import { waitForElement } from "@/utils/dom/wait-for-element"
 import { i18n } from "@/utils/i18n"
+import { canProviderRefGenerateText } from "@/utils/providers/provider-ref"
 import { resolveProviderRefForCapability } from "@/utils/providers/provider-registry"
 import { OverlaySubtitlesError, ToastSubtitlesError } from "@/utils/subtitles/errors"
 import { optimizeSubtitles } from "@/utils/subtitles/processor/optimizer"
@@ -125,15 +126,39 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
     this.fetcher = fetchers.native()
   }
 
+  private destroyed = false
+  private firstPlayController: AbortController | null = null
+
   async initialize() {
+    if (this.destroyed) return
     this.initializeTranslatedSubtitlesDownloader()
     void this.restorePosition()
     void this.renderTranslateButton()
 
     await this.initializeScheduler()
+    if (this.destroyed) return
     this.setupAdObserver()
     await this.tryAutoStartSubtitles()
-    this.setupNavigationListeners()
+    if (!this.destroyed) this.setupNavigationListeners()
+  }
+
+  destroy() {
+    if (this.destroyed) return
+    this.destroyed = true
+    this.switchOperationId++
+    this.firstPlayController?.abort()
+    const { events } = this.config
+    if (events.navigateStart)
+      window.removeEventListener(events.navigateStart, this.handleNavigationStart)
+    if (events.navigateFinish)
+      window.removeEventListener(events.navigateFinish, this.handleNavigationFinish)
+    this.clearVisibleStateForNavigation()
+    this.clearRuntimeSession()
+    this.clearSourceCache()
+    this.fetcher.cleanup()
+    const button = document.getElementById(TRANSLATE_BUTTON_CONTAINER_ID)
+    ;(button as any)?.__reactShadowContainerCleanup?.()
+    button?.remove()
   }
 
   getControlsConfig(): ControlsConfig | undefined {
@@ -182,6 +207,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
 
   private async restorePosition() {
     const config = await getLocalConfig()
+    if (this.destroyed) return
     const position = config?.videoSubtitles?.position
     if (position) {
       subtitlesStore.set(subtitlesPositionAtom, { ...position })
@@ -189,6 +215,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
   }
 
   private resetForNavigation() {
+    this.firstPlayController?.abort()
     this.switchOperationId++
     this.clearNavigationReinitTimeout()
     this.teardownAdObserver()
@@ -215,6 +242,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
       (el) => !!el.closest(this.config.selectors.playerContainer),
     )) as HTMLVideoElement | null
 
+    if (this.destroyed) return
     if (!video) {
       toastManager.add({ type: "error", title: i18n.t("subtitles.errors.videoNotFound") })
       return
@@ -226,18 +254,23 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
   }
 
   private async getOrLoadSourceSubtitles(): Promise<SubtitlesFragment[]> {
+    const operationId = this.switchOperationId
     const currentVideoId = this.config.getVideoId?.() ?? null
     const useSameTrack = await this.fetcher.shouldUseSameTrack()
+    if (!this.isCurrentOperation(operationId)) return []
 
     if (useSameTrack && this.sourceVideoId === currentVideoId && this.sourceSubtitles.length > 0) {
       return this.sourceSubtitles
     }
 
-    if (!(await this.fetcher.hasAvailableSubtitles())) {
+    const hasSubtitles = await this.fetcher.hasAvailableSubtitles()
+    if (!this.isCurrentOperation(operationId)) return []
+    if (!hasSubtitles) {
       throw new OverlaySubtitlesError(i18n.t("subtitles.errors.noSubtitlesFound"))
     }
 
     const subtitles = await this.fetcher.fetch()
+    if (!this.isCurrentOperation(operationId)) return []
     if (subtitles.length === 0) {
       throw new OverlaySubtitlesError(i18n.t("subtitles.errors.noSubtitlesFound"))
     }
@@ -278,6 +311,8 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
   }
 
   private clearVisibleStateForNavigation() {
+    this.switchOperationId++
+    this.firstPlayController?.abort()
     this.clearNavigationReinitTimeout()
     this.teardownAdObserver()
     this.translatedSubtitlesDownloader?.dispose()
@@ -350,6 +385,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
     void this.renderTranslateButton()
 
     await this.initializeScheduler()
+    if (this.destroyed) return
     this.setupAdObserver()
     await this.tryAutoStartSubtitles()
   }
@@ -415,6 +451,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
     }
 
     const container = await waitForElement(controlsBar)
+    if (this.destroyed) return
     if (!container) {
       if (!this.config.embedded) {
         toastManager.add({
@@ -439,6 +476,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
 
   private async tryAutoStartSubtitles() {
     const config = await getLocalConfig()
+    if (this.destroyed) return
     const autoStart = config?.videoSubtitles?.autoStart ?? false
 
     if (!autoStart) return
@@ -455,7 +493,12 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
       if (!video.paused) {
         this.toggleSubtitlesWithSource(true, "auto")
       } else {
-        video.addEventListener("playing", start)
+        this.firstPlayController?.abort()
+        this.firstPlayController = new AbortController()
+        video.addEventListener("playing", start, {
+          once: true,
+          signal: this.firstPlayController.signal,
+        })
       }
       return
     }
@@ -464,6 +507,8 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
   }
 
   private toggleSubtitlesWithSource(enabled: boolean, source: SubtitlesToggleSource) {
+    if (this.destroyed) return
+    if (source !== "auto") this.firstPlayController?.abort()
     this.handleToggleSubtitles(
       enabled,
       enabled
@@ -479,6 +524,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
     if (enabled) {
       void this.switchSubtitlesFetcher(SUBTITLES_SOURCE.NATIVE, analyticsContext)
     } else {
+      this.switchOperationId++
       this.subtitlesScheduler?.hide()
       this.showNativeSubtitles()
       this.translationCoordinator?.stop()
@@ -571,11 +617,17 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
     this.isNativeSubtitlesHidden = true
   }
 
+  private isCurrentOperation(operationId: number) {
+    return !this.destroyed && operationId === this.switchOperationId
+  }
+
   private async startTranslation(analyticsContext?: FeatureUsageContext) {
+    const operationId = this.switchOperationId
     let providerAnalytics = UNKNOWN_FEATURE_PROVIDER
 
     try {
       const analyticsConfig = await getLocalConfig()
+      if (!this.isCurrentOperation(operationId)) return false
       // Resolve through the capability registry, not providersConfig: Built-in
       // AI is synthesized by the registry and is never a row there, so the
       // lookup returned undefined and every hosted subtitle run was reported as
@@ -595,11 +647,13 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
       this.sessionVideoId = currentVideoId
 
       const useSameTrack = await this.fetcher.shouldUseSameTrack()
+      if (!this.isCurrentOperation(operationId)) return false
 
       if (useSameTrack && hasCurrentSession) {
         // Translated sessions create a coordinator; passthrough sessions only cache rendered fragments.
         if (this.translationCoordinator) {
           // Clear failed states to allow retry on resume
+          if (analyticsConfig) this.translationCoordinator.applyConfig(analyticsConfig)
           this.translationCoordinator.clearFailed()
           this.segmentationPipeline?.clearFailedStarts()
           this.translationCoordinator.start()
@@ -624,13 +678,17 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
       this.subtitlesScheduler?.setState("loading")
 
       await this.getOrLoadSourceSubtitles()
+      if (!this.isCurrentOperation(operationId)) return false
       this.sessionSubtitles = this.sourceSubtitles
 
-      if (await this.shouldSkipTranslationForCurrentTrack()) {
+      const skipTranslation = await this.shouldSkipTranslationForCurrentTrack()
+      if (!this.isCurrentOperation(operationId)) return false
+      if (skipTranslation) {
         this.processPassthroughSubtitles()
       } else {
         await this.processTranslatedSubtitles()
       }
+      if (!this.isCurrentOperation(operationId)) return false
       if (analyticsContext) {
         void trackFeatureUsed({
           ...analyticsContext,
@@ -640,6 +698,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
       }
       return true
     } catch (error) {
+      if (!this.isCurrentOperation(operationId)) return false
       if (analyticsContext) {
         void trackFeatureUsed({
           ...analyticsContext,
@@ -719,10 +778,12 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
   }
 
   private async processTranslatedSubtitles() {
+    const operationId = this.switchOperationId
     const scheduler = this.subtitlesScheduler
     if (!scheduler) return
 
     const config = await getLocalConfig()
+    if (!this.isCurrentOperation(operationId)) return
 
     const useAiSegmentation = !!config?.videoSubtitles?.aiSegmentation
 
@@ -741,6 +802,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
     // background will use, and a hosted ref costs one status fetch here rather
     // than one per fragment.
     const providerRef = config ? await resolveSubtitlesProviderRef(config, "videoSubtitles") : null
+    if (!this.isCurrentOperation(operationId)) return
 
     const videoContext: SubtitlesVideoContext = {
       videoTitle: document.title || "",
@@ -757,7 +819,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
         // The session ref covers segmentation too: both subtitle routes gate on
         // the same hosted feature, and per-block re-resolution would cost a
         // hostedAi.status round trip per look-ahead window.
-        providerRef,
+        providerRef: providerRef && canProviderRefGenerateText(providerRef) ? providerRef : null,
         preSegmented: this.fetcher.isPreSegmented?.(),
         onChunkSegmented: (chunk, nextFragments) => {
           if (chunk.length === 0 || !chunk[0]) return
@@ -783,6 +845,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
       onTranslated: (fragments) => scheduler.supplementSubtitles(fragments),
       onStateChange: (state, data) => scheduler.setState(state, data),
     })
+    if (config) this.translationCoordinator.applyConfig(config)
     this.translationCoordinator.start(videoContext)
     const summaryContextHash = buildSubtitlesSummaryContextHash(
       videoContext,
@@ -791,7 +854,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
     this.subtitlesSummaryContextHash = summaryContextHash ?? null
 
     void fetchSubtitlesSummary(videoContext).then((summary) => {
-      if (!summaryContextHash) {
+      if (!this.isCurrentOperation(operationId) || !summaryContextHash) {
         return
       }
 

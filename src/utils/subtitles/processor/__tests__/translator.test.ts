@@ -46,7 +46,45 @@ describe("subtitles translator", () => {
     sendMessageMock.mockResolvedValue("translated subtitle")
   })
 
-  it("includes summary in subtitle requests and uses it in the cache hash", async () => {
+  it("将部分失败行交回协调器重试，不把空译文当成成功", async () => {
+    const { translateSubtitles } = await import("../translator")
+    const onLinesFailed = vi.fn<(...args: any[]) => any>()
+    const fragments = [
+      { text: "hello", start: 0, end: 1000 },
+      { text: "world", start: 1000, end: 2000 },
+    ]
+    sendMessageMock.mockResolvedValueOnce("你好").mockRejectedValueOnce(new Error("临时失败"))
+
+    const result = await translateSubtitles(
+      fragments,
+      {
+        videoTitle: "Video",
+        subtitlesTextContent: "hello world",
+      },
+      undefined,
+      onLinesFailed,
+    )
+
+    expect(result[0]?.translation).toBe("你好")
+    expect(onLinesFailed).toHaveBeenCalledWith([fragments[1]], expect.any(Error))
+  })
+
+  it("跨消息返回的普通错误仍按状态码显示鉴权提示并保留原因", async () => {
+    const { translateSubtitles } = await import("../translator")
+    const error = Object.assign(new Error("raw 401"), { statusCode: 401 })
+    sendMessageMock.mockRejectedValue(error)
+    await expect(
+      translateSubtitles([{ text: "hello", start: 0, end: 1000 }], {
+        videoTitle: "Video",
+        subtitlesTextContent: "hello",
+      }),
+    ).rejects.toMatchObject({
+      message: expect.stringContaining("subtitles.errors.aiAuthFailed"),
+      cause: error,
+    })
+  })
+
+  it("保留请求摘要，但摘要到达不改变字幕缓存键", async () => {
     const { translateSubtitles } = await import("../translator")
 
     const fragments = [{ text: "hello", start: 0, end: 1_000 }]
@@ -70,10 +108,10 @@ describe("subtitles translator", () => {
     expect(secondRequest.webDescription).toBe("Video description")
     expect(secondRequest.subtitlesContext).toBeUndefined()
     expect(secondRequest.summary).toBeUndefined()
-    expect(firstRequest.hash).not.toBe(secondRequest.hash)
+    expect(firstRequest.hash).toBe(secondRequest.hash)
   })
 
-  it("keeps summary as a distinct hash input", async () => {
+  it("页面标题、描述和摘要变化不使相同字幕缓存失效", async () => {
     const { translateSubtitles } = await import("../translator")
 
     const fragments = [{ text: "hello", start: 0, end: 1_000 }]
@@ -95,7 +133,7 @@ describe("subtitles translator", () => {
     const firstHash = sendMessageMock.mock.calls[0]![1].hash
     const secondHash = sendMessageMock.mock.calls[1]![1].hash
 
-    expect(firstHash).not.toBe(secondHash)
+    expect(firstHash).toBe(secondHash)
   })
 
   it("requests subtitle summary through a dedicated background message", async () => {
@@ -196,11 +234,7 @@ describe("subtitles translator", () => {
       expect.any(String),
       expect.any(String),
       expect.objectContaining({
-        context: {
-          webTitle: "Video title",
-          webDescription: "Video description",
-          videoSummary: undefined,
-        },
+        context: {},
       }),
     )
   })

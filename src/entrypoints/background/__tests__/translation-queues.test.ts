@@ -168,6 +168,28 @@ describe("translation queue helpers", () => {
     })
   })
 
+  it.each(["[1]\n你好\n[2]\n世界", "[1] 你好\n[2] 世界"])(
+    "字幕批次编号拼接与解析保持逐行对应：%s",
+    async (reply) => {
+      const { executeBatchTranslation } = await import("../translation-queues")
+      executeTranslateMock.mockResolvedValue(reply)
+      const data = ["hello", "world"].map((text, i) => ({
+        text,
+        hash: `subtitle-${i}`,
+        scheduleAt: 0,
+        langConfig: DEFAULT_CONFIG.language,
+        provider: llmProvider,
+      }))
+      const resolver = vi
+        .fn<(...args: any[]) => any>()
+        .mockResolvedValue({ systemPrompt: "system", prompt: "prompt" })
+      expect(
+        await executeBatchTranslation(data, resolver, undefined, undefined, "videoSubtitles"),
+      ).toEqual(["你好", "世界"])
+      expect(executeTranslateMock.mock.calls[0]?.[0]).toBe("[1]\nhello\n[2]\nworld")
+    },
+  )
+
   it("routes only llm providers through the batch queue", async () => {
     const { shouldUseBatchQueue } = await import("../translation-queues")
 
@@ -434,7 +456,7 @@ describe("translation queue helpers", () => {
     expect(result).toBe("translated subtitle")
     expect(generateArticleSummaryMock).not.toHaveBeenCalled()
     expect(executeTranslateMock).toHaveBeenCalledWith(
-      "hello",
+      "[1]\nhello",
       DEFAULT_CONFIG.language,
       llmProvider,
       expect.any(Function),
@@ -506,7 +528,7 @@ describe("translation queue helpers", () => {
     expect(executeTranslateMock).toHaveBeenCalledTimes(2)
     expect(executeTranslateMock).toHaveBeenNthCalledWith(
       1,
-      "hello",
+      "[1]\nhello",
       DEFAULT_CONFIG.language,
       llmProvider,
       expect.any(Function),
@@ -520,7 +542,7 @@ describe("translation queue helpers", () => {
     )
     expect(executeTranslateMock).toHaveBeenNthCalledWith(
       2,
-      "hello",
+      "[1]\nhello",
       DEFAULT_CONFIG.language,
       llmProvider,
       expect.any(Function),

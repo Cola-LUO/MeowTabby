@@ -98,7 +98,7 @@ describe("translation coordinator loading state", () => {
 
     coordinator.start()
     await Promise.resolve()
-    expect(spy).toHaveBeenCalledTimes(1)
+    expect(spy).toHaveBeenCalledTimes(2)
 
     coordinator.stop()
     const firstCall = spy.mock.calls[0]!
@@ -108,7 +108,7 @@ describe("translation coordinator loading state", () => {
     await Promise.resolve()
 
     // In-flight call may finish, but stop must not chain another nearby batch.
-    expect(spy).toHaveBeenCalledTimes(1)
+    expect(spy).toHaveBeenCalledTimes(2)
     expect(onTranslated).not.toHaveBeenCalled()
 
     spy.mockRestore()
@@ -210,7 +210,11 @@ describe("translation coordinator loading state", () => {
       const coordinator = new TranslationCoordinator({
         // near cue (in the 1x window) + far cue (only reachable at higher rates)
         getFragments: () => [
-          { text: "near", start: 1000, end: 2000 },
+          ...Array.from({ length: 5 }, (_, i) => ({
+            text: `near ${i}`,
+            start: (i + 1) * 1000,
+            end: (i + 2) * 1000,
+          })),
           { text: "far", start: 60_000, end: 61_000 },
         ],
         getVideoElement: () =>
@@ -230,15 +234,15 @@ describe("translation coordinator loading state", () => {
       await Promise.resolve()
       coordinator.stop()
 
-      const batch = (spy.mock.calls[0]?.[0] ?? []) as Array<{ start: number }>
+      const batch = spy.mock.calls.flatMap((call) => call[0]) as Array<{ start: number }>
       spy.mockRestore()
       return batch.map((f) => f.start)
     }
 
     // 1x: 30s window excludes the 60s cue.
-    expect(await firstBatchStartsAtRate(1)).toEqual([1000])
+    expect(await firstBatchStartsAtRate(1)).toEqual([1000, 2000, 3000, 4000, 5000])
     // 3x: 90s window now reaches the 60s cue.
-    expect(await firstBatchStartsAtRate(3)).toEqual([1000, 60_000])
+    expect(await firstBatchStartsAtRate(3)).toEqual([1000, 2000, 3000, 4000, 5000, 60_000])
   })
 
   it("does not publish stale batch cues on translation failure after a recut", async () => {

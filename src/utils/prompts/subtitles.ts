@@ -4,7 +4,7 @@ import { getLocalConfig } from "@/utils/config/storage"
 import { DEFAULT_CONFIG } from "../constants/config"
 import {
   BUILT_IN_SUBTITLE_TRANSLATE_PROMPTS,
-  DEFAULT_BATCH_TRANSLATE_PROMPT,
+  DEFAULT_SUBTITLE_BATCH_TRANSLATE_PROMPT,
   DEFAULT_TRANSLATE_PROMPT_ID,
   getTokenCellText,
   SUBTITLE_INPUT,
@@ -42,7 +42,7 @@ export async function getSubtitlesTranslatePrompt(
   if (options?.isBatch) {
     systemPrompt = `${systemPrompt}
 
-${DEFAULT_BATCH_TRANSLATE_PROMPT}`
+${DEFAULT_SUBTITLE_BATCH_TRANSLATE_PROMPT}`
   }
 
   // Build title and summary replacement values

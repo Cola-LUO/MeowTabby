@@ -7,7 +7,7 @@ import {
 } from "@/utils/constants/subtitles"
 import { getYoutubeVideoId } from "@/utils/subtitles/video-id"
 
-type YoutubeMode = "watch" | "embed" | "shorts"
+export type YoutubeMode = "watch" | "embed" | "shorts"
 
 interface YoutubeConfigOptions {
   mode?: YoutubeMode
@@ -32,7 +32,7 @@ const YOUTUBE_MODE_CONFIGS: Record<YoutubeMode, PlatformConfig> = {
   watch: {
     embedded: false,
     selectors: {
-      video: "video.html5-main-video",
+      video: "#movie_player.html5-video-player video.html5-main-video",
       playerContainer: "#movie_player.html5-video-player",
       controlsBar: "#movie_player .ytp-right-controls",
       nativeSubtitles: YOUTUBE_NATIVE_SUBTITLES_CLASS,
@@ -56,7 +56,7 @@ const YOUTUBE_MODE_CONFIGS: Record<YoutubeMode, PlatformConfig> = {
   embed: {
     embedded: true,
     selectors: {
-      video: "video.html5-main-video",
+      video: "#movie_player.html5-video-player video.html5-main-video",
       playerContainer: "#movie_player.html5-video-player",
       controlsBar: ".quick-actions-wrapper",
       nativeSubtitles: YOUTUBE_NATIVE_SUBTITLES_CLASS,
@@ -87,7 +87,7 @@ const YOUTUBE_MODE_CONFIGS: Record<YoutubeMode, PlatformConfig> = {
       return Number.isFinite(ratio) && ratio > 0 ? ratio : null
     },
     selectors: {
-      video: "video.html5-main-video",
+      video: `${SHORTS_ACTIVE_PLAYER} video.html5-main-video`,
       playerContainer: SHORTS_ACTIVE_PLAYER,
       nativeSubtitles: YOUTUBE_NATIVE_SUBTITLES_CLASS,
     },

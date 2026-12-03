@@ -29,4 +29,8 @@ export function watchShortsActiveReel(onActiveReelChanged: () => void) {
   })
 
   observer.observe(root, { childList: true, subtree: true })
+  return () => {
+    observer.disconnect()
+    trigger.clear()
+  }
 }

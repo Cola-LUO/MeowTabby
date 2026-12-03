@@ -31,6 +31,17 @@ function rateLimitError(headers?: Record<string, string>) {
 }
 
 describe("request retry policy", () => {
+  it("OpenAI余额耗尽的429直接失败，不进入限流等待", () => {
+    const error = Object.assign(errorWithStatus(429), {
+      responseBody: '{"error":{"code":"insufficient_quota"}}',
+    })
+    expect(getRequestErrorMeta(error)).toEqual({ kind: "access-denied", isRetryable: false })
+    expect(defaultRequestRetryPolicy.decide(error, retryContext)).toEqual({
+      action: "fail",
+      failQueue: true,
+    })
+  })
+
   it.each([
     { statusCode: 408, kind: "timeout" },
     { statusCode: 409, kind: "unknown" },

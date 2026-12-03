@@ -4,7 +4,6 @@ import type { Config } from "@/types/config/config"
 import type { SubtitlePromptContext } from "@/types/content"
 import type { SerializableProviderRef } from "@/utils/providers/provider-ref"
 import { LANG_CODE_TO_EN_NAME } from "@read-frog/definitions"
-import { APICallError } from "ai"
 import { toastManager } from "@/components/ui/base-ui/toast"
 import { isLLMProviderConfig } from "@/types/config/provider"
 import { getLocalConfig } from "@/utils/config/storage"
@@ -23,6 +22,7 @@ import {
   serializeProviderRef,
 } from "@/utils/providers/provider-ref"
 import { resolveProviderRefForCapability } from "@/utils/providers/provider-registry"
+import { getRequestErrorMetaChain } from "@/utils/request/retry-policy"
 
 /**
  * One toast for the whole run, not one per batch: the provider is re-resolved
@@ -31,8 +31,9 @@ import { resolveProviderRefForCapability } from "@/utils/providers/provider-regi
 const SUBTITLES_HOSTED_UNAVAILABLE_TOAST_ID = "subtitles-hosted-unavailable"
 
 function toFriendlyErrorMessage(error: unknown): string {
-  if (error instanceof APICallError) {
-    switch (error.statusCode) {
+  const chain = getRequestErrorMetaChain(error)
+  if (!chain.some(({ kind }) => kind === "access-denied")) {
+    switch (chain.find(({ statusCode }) => statusCode !== undefined)?.statusCode) {
       case 429:
         return i18n.t("subtitles.errors.aiRateLimited")
       case 401:
@@ -94,11 +95,9 @@ async function buildSubtitleHashComponents(
     targetCode: Config["language"]["targetCode"]
   },
   enableAIContentAware: boolean,
-  subtitlePromptContext: SubtitlePromptContext,
   subtitlesTextContent: string,
 ): Promise<string[]> {
   const preparedText = prepareTranslationText(text)
-  const normalizedSubtitlesTextContent = normalizePromptContextValue(subtitlesTextContent)
   const hashComponents = [
     preparedText,
     getProviderCacheIdentity(providerRef),
@@ -113,31 +112,19 @@ async function buildSubtitleHashComponents(
   }
 
   const targetLangName = LANG_CODE_TO_EN_NAME[partialLangConfig.targetCode]
-  const promptContext = enableAIContentAware
-    ? subtitlePromptContext
-    : { ...subtitlePromptContext, videoSummary: undefined }
   const { systemPrompt, prompt } = await getSubtitlesTranslatePrompt(targetLangName, preparedText, {
     isBatch: true,
-    context: promptContext,
+    context: {},
   })
   hashComponents.push(systemPrompt, prompt)
   hashComponents.push(
     enableAIContentAware ? "enableAIContentAware=true" : "enableAIContentAware=false",
   )
 
-  if (subtitlePromptContext.webTitle) {
-    hashComponents.push(`webTitle:${subtitlePromptContext.webTitle}`)
-  }
-  if (subtitlePromptContext.webDescription) {
-    hashComponents.push(`webDescription:${subtitlePromptContext.webDescription}`)
-  }
-  if (enableAIContentAware) {
-    if (normalizedSubtitlesTextContent) {
-      hashComponents.push(`subtitlesTextContent:${normalizedSubtitlesTextContent.slice(0, 1000)}`)
-    }
-    if (subtitlePromptContext.videoSummary) {
-      hashComponents.push(`videoSummary:${subtitlePromptContext.videoSummary}`)
-    }
+  // 页面标题、描述和摘要会随导航或请求完成时机变化，不能作为缓存身份。
+  const transcript = cleanText(subtitlesTextContent, Number.POSITIVE_INFINITY)
+  if (transcript) {
+    hashComponents.push(`transcript:${Sha256Hex(transcript)}`)
   }
 
   return hashComponents
@@ -156,14 +143,8 @@ async function translateSingleSubtitle(
     providerRef,
     { sourceCode: langConfig.sourceCode, targetCode: langConfig.targetCode },
     enableAIContentAware,
-    subtitlePromptContext,
     videoContext.subtitlesTextContent,
   )
-
-  if (enableAIContentAware) {
-    const summary = subtitlePromptContext.videoSummary
-    hashComponents.push(summary ? "subtitleSummary=ready" : "subtitleSummary=missing")
-  }
 
   return await sendMessage("enqueueSubtitlesTranslateRequest", {
     text,
@@ -186,6 +167,7 @@ async function translateSingleSubtitle(
 export async function resolveSubtitlesProviderRef(
   config: Config,
   route: HostedAiTextStreamRoute,
+  rejectUnavailable = false,
 ): Promise<SerializableProviderRef | null> {
   const resolved = resolveProviderRefForCapability(
     "videoSubtitles",
@@ -210,12 +192,14 @@ export async function resolveSubtitlesProviderRef(
         title: error.message,
         id: SUBTITLES_HOSTED_UNAVAILABLE_TOAST_ID,
       })
+      if (rejectUnavailable) throw error
       return null
     }
     // Nothing else is expected to throw here (serializeProviderRef already
     // fails open on an unreachable status endpoint). Keep degrading rather
     // than introducing a new throw into the render path, but leave a trace.
     logger.warn("[Subtitles] Provider ref resolution failed", error)
+    if (rejectUnavailable) throw error
     return null
   }
 }
@@ -254,13 +238,14 @@ export async function translateSubtitles(
   fragments: SubtitlesFragment[],
   videoContext: SubtitlesVideoContext,
   configOverride?: Config,
+  onLinesFailed?: (fragments: SubtitlesFragment[], error: Error) => void,
 ): Promise<SubtitlesFragment[]> {
   const config = configOverride ?? (await getLocalConfig())
   if (!config) {
     return fragments.map((f) => ({ ...f, translation: "" }))
   }
 
-  const providerRef = await resolveSubtitlesProviderRef(config, "videoSubtitles")
+  const providerRef = await resolveSubtitlesProviderRef(config, "videoSubtitles", true)
   if (!providerRef) {
     return fragments.map((f) => ({ ...f, translation: "" }))
   }
@@ -282,8 +267,23 @@ export async function translateSubtitles(
 
   // If all translations failed, throw with friendly error message
   const allRejected = results.every((r): r is PromiseRejectedResult => r.status === "rejected")
+  const describeError = (error: unknown) => {
+    const message = toFriendlyErrorMessage(error)
+    return new Error(
+      providerRef.kind === "local" ? `${providerRef.config.name}: ${message}` : message,
+      { cause: error },
+    )
+  }
   if (allRejected && results.length) {
-    throw new Error(toFriendlyErrorMessage(results[0]!.reason))
+    throw describeError(results[0]!.reason)
+  }
+
+  const failed = fragments.filter((_fragment, index) => results[index]?.status === "rejected")
+  if (failed.length > 0) {
+    const rejection = results.find(
+      (result) => result.status === "rejected",
+    ) as PromiseRejectedResult
+    onLinesFailed?.(failed, describeError(rejection.reason))
   }
 
   return fragments.map((fragment, index) => {

@@ -57,6 +57,16 @@ describe("subtitles scheduler", () => {
     expect(subtitlesStore.get(subtitlesStateAtom)).toBeNull()
   })
 
+  it("暂停翻译的永久错误保持提示，恢复后可以清除", () => {
+    vi.useFakeTimers()
+    const scheduler = new SubtitlesScheduler({ videoElement: createVideo() })
+    scheduler.setState("error", { message: "Key无效", persistent: true })
+    vi.advanceTimersByTime(10_000)
+    expect(subtitlesStore.get(subtitlesStateAtom)?.message).toBe("Key无效")
+    scheduler.setState("idle")
+    expect(subtitlesStore.get(subtitlesStateAtom)).toBeNull()
+  })
+
   it("holds only translated cues via supplementSubtitles", () => {
     const video = createVideo(0.25)
     const scheduler = new SubtitlesScheduler({ videoElement: video })

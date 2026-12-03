@@ -15,6 +15,14 @@ const requestBulkDeleteMock = vi.fn<(...args: any[]) => any>()
 const requestDeleteByAgeMock = vi.fn<(...args: any[]) => any>()
 const requestWhereMock = vi.fn<(...args: any[]) => any>()
 
+const segmentationDeleteMock = vi.fn<(...args: any[]) => any>()
+const segmentationBelowMock = vi.fn<(...args: any[]) => any>(() => ({
+  delete: segmentationDeleteMock,
+}))
+const segmentationWhereMock = vi.fn<(...args: any[]) => any>(() => ({
+  below: segmentationBelowMock,
+}))
+
 const summaryDeleteMock = vi.fn<(...args: any[]) => any>()
 const summaryWhereMock = vi.fn<(...args: any[]) => any>()
 
@@ -63,6 +71,7 @@ vi.mock("@/utils/db/dexie/db", () => ({
       clear: vi.fn<(...args: any[]) => any>(),
     },
     aiSegmentationCache: {
+      where: segmentationWhereMock,
       clear: vi.fn<(...args: any[]) => any>(),
     },
   },
@@ -118,7 +127,7 @@ describe("setUpDatabaseCleanup", () => {
     const { setUpDatabaseCleanup } = await import("../db-cleanup")
     await setUpDatabaseCleanup()
 
-    expect(alarmsCreateMock).toHaveBeenCalledTimes(3)
+    expect(alarmsCreateMock).toHaveBeenCalledTimes(4)
     expect(alarmsAddListenerMock).toHaveBeenCalledTimes(1)
 
     expect(translationWhereMock).not.toHaveBeenCalled()
@@ -131,6 +140,7 @@ describe("setUpDatabaseCleanup", () => {
       .mockResolvedValueOnce({ name: "cache-cleanup" })
       .mockResolvedValueOnce({ name: "request-record-cleanup" })
       .mockResolvedValueOnce({ name: "summary-cache-cleanup" })
+      .mockResolvedValueOnce({ name: "ai-segmentation-cache-cleanup" })
 
     const { setUpDatabaseCleanup } = await import("../db-cleanup")
     await setUpDatabaseCleanup()
@@ -169,5 +179,20 @@ describe("setUpDatabaseCleanup", () => {
 
     await alarmListener({ name: SUMMARY_CACHE_CLEANUP_ALARM })
     expect(summaryWhereMock).toHaveBeenCalledTimes(1)
+  })
+  it("AI断句缓存按7天过期定期清理", async () => {
+    let listener!: (alarm: { name: string }) => Promise<void>
+    alarmsAddListenerMock.mockImplementation((callback) => {
+      listener = callback
+    })
+    const { setUpDatabaseCleanup } = await import("../db-cleanup")
+    await setUpDatabaseCleanup()
+    const before = Date.now()
+    await listener({ name: "ai-segmentation-cache-cleanup" })
+    expect(segmentationWhereMock).toHaveBeenCalledWith("createdAt")
+    const cutoff = segmentationBelowMock.mock.calls[0]?.[0] as Date
+    expect(cutoff.getTime()).toBeGreaterThanOrEqual(before - 7 * 24 * 60 * 60_000)
+    expect(cutoff.getTime()).toBeLessThanOrEqual(Date.now() - 7 * 24 * 60 * 60_000)
+    expect(segmentationDeleteMock).toHaveBeenCalledOnce()
   })
 })

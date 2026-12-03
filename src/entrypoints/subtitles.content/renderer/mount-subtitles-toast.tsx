@@ -8,11 +8,22 @@ import { applyTheme } from "@/utils/theme"
 
 const SUBTITLES_TOAST_HOST_ID = "meowtabby-subtitles-toast-host"
 
-export function mountSubtitlesToast(): () => void {
-  const existingHost = document.getElementById(SUBTITLES_TOAST_HOST_ID)
-  if (existingHost) {
-    return (existingHost as any).__cleanup ?? (() => {})
+let mountedHost: HTMLElement | null = null
+let mountedCleanup: (() => void) | null = null
+
+export function unmountSubtitlesToast(): void {
+  if (mountedCleanup) {
+    mountedCleanup()
+    return
   }
+  const stale = document.getElementById(SUBTITLES_TOAST_HOST_ID)
+  ;(stale as any)?.__cleanup?.()
+  stale?.remove()
+}
+
+export function mountSubtitlesToast(): () => void {
+  if (mountedHost?.isConnected && mountedCleanup) return mountedCleanup
+  unmountSubtitlesToast()
 
   const target = document.body ?? document.documentElement
   const shadowHost = document.createElement("div")
@@ -31,17 +42,26 @@ export function mountSubtitlesToast(): () => void {
   const reactRoot = ReactDOM.createRoot(reactContainer)
   reactRoot.render(
     <div className={NOTRANSLATE_CLASS}>
-      <ToastProvider portalProps={{ container: shadowRoot }} />
+      <ToastProvider portalProps={{ container: reactContainer }} />
     </div>,
   )
 
   target.appendChild(shadowHost)
 
+  let cleaned = false
   const cleanup = () => {
+    if (cleaned) return
+    cleaned = true
+    if (mountedHost === shadowHost) {
+      mountedHost = null
+      mountedCleanup = null
+    }
     reactRoot.unmount()
     hostBuilder.cleanup()
     shadowHost.remove()
   }
   ;(shadowHost as any).__cleanup = cleanup
+  mountedHost = shadowHost
+  mountedCleanup = cleanup
   return cleanup
 }

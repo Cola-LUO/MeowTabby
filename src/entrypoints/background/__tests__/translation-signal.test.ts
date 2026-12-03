@@ -109,6 +109,14 @@ describe("translationMessage", () => {
     shouldEnableAutoTranslationMock.mockResolvedValue(false)
   })
 
+  it("嵌入视频查询的父页面地址只能来自消息发送标签", async () => {
+    await setupSubject()
+    expect(
+      await getHandler("getSenderTabUrl")({ sender: { tab: { url: "https://parent.example/" } } }),
+    ).toBe("https://parent.example/")
+    expect(await getHandler("getSenderTabUrl")({ sender: {} })).toBeNull()
+  })
+
   it("persists manager-enabled state and injects current iframes from the top frame", async () => {
     await setupSubject()
 

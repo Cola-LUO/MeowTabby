@@ -46,7 +46,7 @@ describe("subtitles provider ref resolution under a hosted denial", () => {
     })
   })
 
-  it("tells the user why the cues came back untranslated instead of blanking silently", async () => {
+  it("模型不可用时拒绝请求并保留错误，不返回成功的空译文", async () => {
     serializeProviderRefMock.mockRejectedValue(
       new HostedAiProviderUnavailableError(BUILT_IN_PROVIDER, "Weekly credit used up"),
     )
@@ -56,11 +56,9 @@ describe("subtitles provider ref resolution under a hosted denial", () => {
       { text: "hello", start: 0, end: 1_000 },
       { text: "world", start: 1_000, end: 2_000 },
     ]
-    const result = await translateSubtitles(fragments, { videoTitle: "V" } as never)
-
-    // The degradation itself is deliberate — it must not throw into the
-    // player's render path — but it is no longer silent.
-    expect(result.map((f) => f.translation)).toEqual(["", ""])
+    await expect(translateSubtitles(fragments, { videoTitle: "V" } as never)).rejects.toThrow(
+      "Weekly credit used up",
+    )
     expect(sendMessageMock).not.toHaveBeenCalled()
     expect(toastAddMock).toHaveBeenCalledWith(
       expect.objectContaining({ type: "error", title: "Weekly credit used up" }),
@@ -76,9 +74,11 @@ describe("subtitles provider ref resolution under a hosted denial", () => {
     // The coordinator re-resolves per batch, so a per-call toast would stack
     // one per five cues for the length of the video.
     for (let batch = 0; batch < 3; batch++) {
-      await translateSubtitles([{ text: "x", start: batch, end: batch + 1 }], {
-        videoTitle: "V",
-      } as never)
+      await expect(
+        translateSubtitles([{ text: "x", start: batch, end: batch + 1 }], {
+          videoTitle: "V",
+        } as never),
+      ).rejects.toThrow("Weekly credit used up")
     }
 
     const ids = toastAddMock.mock.calls.map((call) => (call[0] as { id?: string }).id)

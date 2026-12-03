@@ -374,7 +374,7 @@ describe("no-translation sentinel", () => {
     expect(DEFAULT_SENTINEL_TRANSLATE_PROMPT).toContain("Never mix the marker with translated text")
   })
 
-  it("never leaks the sentinel into subtitle prompts, which share the batch rules", async () => {
+  it("字幕使用编号协议且不包含网页的免译标记", async () => {
     mockGetLocalConfig.mockResolvedValue(DEFAULT_CONFIG)
 
     const result = await getSubtitlesTranslatePrompt("Japanese", "Hello world", {
@@ -384,7 +384,8 @@ describe("no-translation sentinel", () => {
 
     // isBatch is what appends the shared batch block — assert it actually
     // arrived, or the marker check below passes vacuously.
-    expect(result.systemPrompt).toContain(DEFAULT_BATCH_TRANSLATE_PROMPT)
+    expect(result.systemPrompt).toContain("[1]")
+    expect(result.systemPrompt).not.toContain(DEFAULT_BATCH_TRANSLATE_PROMPT)
     // The subtitle pipeline has no sentinel mapping; the marker must never
     // appear in its prompts (rule or example).
     expect(result.systemPrompt).not.toContain(NO_TRANSLATION_SENTINEL)

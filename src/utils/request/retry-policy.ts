@@ -61,6 +61,7 @@ interface RetryAwareError {
   retryAfterMs?: unknown
   kind?: unknown
   message?: unknown
+  responseBody?: unknown
 }
 
 const RATE_LIMIT_ERROR_RE = /\b429\b|too many requests|rate[ -]?limit/i
@@ -80,6 +81,12 @@ export function attachRequestErrorMeta<T extends Error>(error: T, meta: RequestE
 
 export function getRequestErrorMeta(error: unknown): RequestErrorMeta {
   const source = isObject(error) ? (error as RetryAwareError) : undefined
+  if (
+    typeof source?.responseBody === "string" &&
+    source.responseBody.includes('"insufficient_quota"')
+  ) {
+    return { kind: "access-denied", isRetryable: false }
+  }
   const attachedMeta = source?.[REQUEST_ERROR_META] ?? source?.requestErrorMeta
   const response = isObject(source?.response) ? (source.response as RetryAwareError) : undefined
 
@@ -161,6 +168,24 @@ export function getHeaderValue(headers: unknown, key: string): string | undefine
 export function isRateLimitRequestError(error: unknown): boolean {
   const meta = getRequestErrorMeta(error)
   return meta.kind === "rate-limit" || meta.statusCode === 429
+}
+
+export function getRequestErrorMetaChain(error: unknown): RequestErrorMeta[] {
+  const chain: RequestErrorMeta[] = []
+  let current = error
+  for (let depth = 0; depth < 5 && isObject(current); depth++) {
+    chain.push(getRequestErrorMeta(current))
+    current = (current as { cause?: unknown }).cause
+  }
+  return chain
+}
+
+export function isPermanentRequestError(error: unknown): boolean {
+  return getRequestErrorMetaChain(error).some(
+    ({ kind, statusCode }) =>
+      kind === "access-denied" ||
+      (statusCode !== undefined && [401, 402, 403, 404].includes(statusCode)),
+  )
 }
 
 export const defaultRequestRetryPolicy: RequestRetryPolicy = {

@@ -75,6 +75,7 @@ async function publishAndRefreshActiveTab(tabId: number): Promise<void> {
 }
 
 export function translationMessage() {
+  onMessage("getSenderTabUrl", (message) => message.sender?.tab?.url ?? null)
   onMessage("getEnablePageTranslationByTabId", async (msg) => {
     const { tabId } = msg.data
     return await getTranslationState(tabId)

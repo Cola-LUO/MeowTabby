@@ -76,6 +76,15 @@ class YoutubeCaptionTrackListener {
     void this.initializeObservers()
   }
 
+  stop() {
+    this.started = false
+    this.bindAttempt++
+    window.removeEventListener(YOUTUBE_NAVIGATE_FINISH_EVENT, this.handleNavigateFinish)
+    this.disconnectButtonObserver()
+    this.disconnectMenuObserver()
+    this.resetTrackedSelection()
+  }
+
   getCurrentTrackKey() {
     return this.lastTrackedSelection?.trackKey ?? null
   }

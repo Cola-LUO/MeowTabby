@@ -620,6 +620,8 @@ function SaturationSquare({ h, s, v, onChange }: SaturationSquareProps) {
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={() => setDragging(false)}
+      onPointerCancel={() => setDragging(false)}
+      onLostPointerCapture={() => setDragging(false)}
       onKeyDown={onKeyDown}
       className={cn(
         "relative w-full cursor-none touch-none outline-none select-none",
@@ -1116,6 +1118,7 @@ function TextColorInput({
 }: ColorInputProps) {
   const [draft, setDraft] = useState(value)
   const interactingRef = useRef(false)
+  const cancelBlurRef = useRef(false)
 
   useEffect(() => {
     if (!interactingRef.current) setDraft(value)
@@ -1147,10 +1150,16 @@ function TextColorInput({
         onChange={(e) => setDraft(e.target.value)}
         onFocus={(e) => {
           interactingRef.current = true
+          cancelBlurRef.current = false
           e.currentTarget.select()
         }}
         onBlur={() => {
           interactingRef.current = false
+          if (cancelBlurRef.current) {
+            cancelBlurRef.current = false
+            setDraft(value)
+            return
+          }
           if (draft === value) {
             setDraft(value)
             return
@@ -1164,6 +1173,7 @@ function TextColorInput({
           if (e.key === "Enter") {
             e.currentTarget.blur()
           } else if (e.key === "Escape") {
+            cancelBlurRef.current = true
             setDraft(value)
             e.currentTarget.blur()
           } else if (

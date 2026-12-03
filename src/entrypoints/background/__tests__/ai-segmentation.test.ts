@@ -26,7 +26,10 @@ vi.mock("@/utils/logger", () => ({
   },
 }))
 
-const providerRef = { kind: "local" as const, config: { id: "openai-default" } as never }
+const providerRef = {
+  kind: "local" as const,
+  config: { id: "openai-default", provider: "openai" } as never,
+}
 const jsonContent = JSON.stringify([{ s: 1000, e: 2000, t: "hello world" }])
 
 const parseableVtt = "WEBVTT\n\n1000 --> 2000\nHello world."
@@ -38,6 +41,21 @@ describe("runAiSegmentSubtitles result validation", () => {
     vi.resetModules()
     vi.clearAllMocks()
     cacheGetMock.mockResolvedValue(undefined)
+  })
+
+  it("纯机器翻译服务商在缓存或生成调用前被拒绝", async () => {
+    const { runAiSegmentSubtitles } = await import("../ai-segmentation")
+    await expect(
+      runAiSegmentSubtitles({
+        jsonContent,
+        providerRef: {
+          kind: "local",
+          config: { id: "microsoft", provider: "microsoft-translate" } as never,
+        },
+      }),
+    ).rejects.toThrow(/cannot generate text/)
+    expect(cacheGetMock).not.toHaveBeenCalled()
+    expect(generateTextForProviderRefMock).not.toHaveBeenCalled()
   })
 
   it("caches and returns a fresh result that parses to cues", async () => {

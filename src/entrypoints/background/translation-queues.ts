@@ -128,6 +128,26 @@ export function parseBatchResult(result: string): string[] {
     .map((t) => t.trim())
 }
 
+function parseSubtitleBatchResult(result: string): string[] {
+  const reply = result.trim()
+  const marker = /^[ \t]*\[(\d+)\][ \t]*$/m
+  const inlineMarker = /^[ \t]*\[(\d+)\][ \t]?/m
+  const parts = reply.split(marker.test(reply.split(/\r?\n/, 1)[0]!) ? marker : inlineMarker)
+  if (parts.length === 1) return [reply]
+  if (parts[0]!.trim() !== "") return []
+  const translations: string[] = []
+  for (let index = 1; index < parts.length; index += 2) {
+    if (Number(parts[index]) !== translations.length + 1) return []
+    translations.push(
+      parts[index + 1]!.split(/\r?\n/)
+        .filter((line) => line.trim() !== BATCH_SEPARATOR)
+        .join("\n")
+        .trim(),
+    )
+  }
+  return translations
+}
+
 export function shouldUseBatchQueue(provider: QueuedTranslationProvider): boolean {
   const local = getLocalProviderConfig(provider)
   return local ? isLLMProviderConfig(local) : true
@@ -164,7 +184,10 @@ export async function executeBatchTranslation<TContext>(
   const { langConfig, provider, context } = dataList[0]!
   const texts = dataList.map((d) => d.text)
 
-  const batchText = texts.join(`\n\n${BATCH_SEPARATOR}\n\n`)
+  const numbered = hostedFeature === "videoSubtitles"
+  const batchText = numbered
+    ? texts.map((text, index) => `[${index + 1}]\n${text}`).join("\n")
+    : texts.join(`\n\n${BATCH_SEPARATOR}\n\n`)
   const result = await executeQueuedTranslation(batchText, langConfig, provider, promptResolver, {
     isBatch: true,
     context,
@@ -172,7 +195,7 @@ export async function executeBatchTranslation<TContext>(
     hostedRequestId,
     hostedFeature,
   })
-  return parseBatchResult(result)
+  return numbered ? parseSubtitleBatchResult(result) : parseBatchResult(result)
 }
 
 /**
