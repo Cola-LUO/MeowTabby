@@ -265,4 +265,73 @@ describe("registerNodeTranslationTriggerListeners", () => {
 
     expect(onTrigger).not.toHaveBeenCalled()
   })
+
+  it("drops a hotkey press when focus is lost while reading config", async () => {
+    let resolveConfig: ((value: Config | null) => void) | undefined
+    const onTrigger = vi.fn<(...args: any[]) => any>()
+
+    teardown = registerNodeTranslationTriggerListeners({
+      getConfig: () =>
+        new Promise<Config | null>((resolve) => {
+          resolveConfig = resolve
+        }),
+      onTrigger,
+    })
+
+    dispatchKeyboardEvent("keydown", "Control")
+    window.dispatchEvent(new Event("blur"))
+    resolveConfig?.(createConfig("control"))
+    await Promise.resolve()
+    await Promise.resolve()
+    dispatchKeyboardEvent("keyup", "Control")
+    await Promise.resolve()
+
+    expect(onTrigger).not.toHaveBeenCalled()
+  })
+
+  it("drops a hotkey press when a click arrives while reading config or holding", async () => {
+    vi.useFakeTimers()
+    const onTrigger = vi.fn<(...args: any[]) => any>()
+
+    teardown = registerNodeTranslationTriggerListeners({
+      getConfig: () => Promise.resolve(createConfig("control")),
+      onTrigger,
+    })
+
+    dispatchKeyboardEvent("keydown", "Control")
+    window.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }))
+    await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(500)
+    dispatchKeyboardEvent("keyup", "Control")
+    await Promise.resolve()
+
+    expect(onTrigger).not.toHaveBeenCalled()
+  })
+
+  it("tracks keydown and keyup on window capture even when target stops propagation", async () => {
+    const onTrigger = vi.fn<(...args: any[]) => any>()
+    const getConfig = vi.fn<(...args: any[]) => any>(() =>
+      Promise.resolve(createConfig("backtick")),
+    )
+    const target = document.createElement("div")
+    document.body.append(target)
+    target.addEventListener("keydown", (e) => e.stopPropagation())
+    target.addEventListener("keyup", (e) => e.stopPropagation())
+
+    teardown = registerNodeTranslationTriggerListeners({
+      getConfig,
+      onTrigger,
+    })
+
+    dispatchMouseEvent("mousemove", { clientX: 40, clientY: 50 })
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "`", bubbles: true }))
+    await vi.waitFor(() => {
+      expect(getConfig).toHaveBeenCalledTimes(1)
+    })
+    target.dispatchEvent(new KeyboardEvent("keyup", { key: "`", bubbles: true }))
+
+    await vi.waitFor(() => {
+      expect(onTrigger).toHaveBeenCalledTimes(1)
+    })
+  })
 })

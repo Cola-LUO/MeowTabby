@@ -81,6 +81,13 @@ const GOOGLE_LINE_BREAK_MARKER_SINGLE_REGEX = new RegExp(
   "g",
 )
 const LINE_SPLIT_REGEX = /\r\n?|\n/
+// Tags in Google's HTML payload come from escapeText or the caller. In both,
+// "<" in them always opens a tag and attribute values are always
+// double-quoted: a tag runs from "<" to the first ">" outside quotes. Only
+// newlines between tags are line structure — one inside a tag sits in an
+// attribute value and must stay where it is. Plain payloads are escaped, so
+// their only tags are our own markers.
+const HTML_TAG_SPLIT_REGEX = /(<(?:[^>"]|"[^"]*")*>)/
 const LINE_INDENT_REGEX = /^[ \t]*/
 // A dash-family bullet must be followed by horizontal whitespace so negative
 // numbers ("-5°C") and emphasis ("*bold*") never count as list markers.
@@ -114,6 +121,49 @@ export function splitPreservedLines(text: string): PreservedLine[] {
 
 export function reassemblePreservedLine(line: PreservedLine, translation: string): string {
   return line.prefix + translation.replace(TRANSLATED_LINE_PREFIX_REGEX, "")
+}
+
+// 3+ of a separator character, or 4+ dots ("..." is an ordinary ellipsis).
+const PUNCTUATION_RUN_REGEX = /([ \t]*)(?:([-=_*~#])\2{2,}|\.{4,})([ \t]*)/g
+const PUNCTUATION_RUN_PLACEHOLDER_REGEX =
+  /[ \t]*<span data-read-frog-run="(\d+)"\s*(?:\/>|>\s*<\/span>)[ \t]*/g
+
+/**
+ * Swap each punctuation run in text content for an empty placeholder span,
+ * returning the runs (with their surrounding whitespace) in index order.
+ * Tags are skipped: a run inside one is an attribute value.
+ */
+function protectPunctuationRuns(requestText: string): {
+  text: string
+  runs: string[]
+} {
+  const runs: string[] = []
+  const text = requestText
+    .split(HTML_TAG_SPLIT_REGEX)
+    .map((part, index) =>
+      // split() with a capture group alternates text (even) and tags (odd).
+      index % 2 === 1
+        ? part
+        : part.replace(PUNCTUATION_RUN_REGEX, (run, leading: string, _char, trailing: string) => {
+            runs.push(run)
+            return `${leading}<span data-read-frog-run="${runs.length - 1}"></span>${trailing}`
+          }),
+    )
+    .join("")
+  return { text, runs }
+}
+
+function restorePunctuationRuns(translatedText: string, runs: readonly string[]): string {
+  if (runs.length === 0) {
+    return translatedText
+  }
+  // An index we never issued can only be model noise: drop the markup rather
+  // than render it. A placeholder the model dropped loses its run (never seen
+  // in sampling).
+  return translatedText.replace(
+    PUNCTUATION_RUN_PLACEHOLDER_REGEX,
+    (_placeholder, index: string) => runs[Number(index)] ?? " ",
+  )
 }
 
 export async function googleTranslate(
@@ -154,13 +204,17 @@ export async function googleTranslate(
       .map((line) => escapeText(line.content))
       .join(GOOGLE_LINE_BREAK_MARKER_PAIR)
   }
+  const punctuationRuns = protectPunctuationRuns(requestText)
   const resp = await fetch(GOOGLE_TRANSLATE_HTML_URL, {
     method: "POST",
     headers: {
       "Content-Type": "application/json+protobuf",
       "X-Goog-API-Key": GOOGLE_TRANSLATE_HTML_API_KEY,
     },
-    body: JSON.stringify([[[requestText], fromLang, toLang], GOOGLE_TRANSLATE_HTML_CLIENT]),
+    body: JSON.stringify([
+      [[punctuationRuns.text], fromLang, toLang],
+      GOOGLE_TRANSLATE_HTML_CLIENT,
+    ]),
     signal: options?.signal,
   }).catch((error) => {
     throw attachRequestErrorMeta(new Error(`Network error during translation: ${error.message}`), {
@@ -190,7 +244,10 @@ export async function googleTranslate(
     if (!Array.isArray(result) || !Array.isArray(result[0]) || typeof result[0][0] !== "string") {
       throw new TypeError("Unexpected response format from translation API")
     }
-    const translatedText: string = result[0][0]
+    // Runs go back before line reassembly: the restored source characters
+    // are never a bullet the prefix normalization would strip ("-" followed
+    // by "-" is not a bullet).
+    const translatedText = restorePunctuationRuns(result[0][0], punctuationRuns.runs)
 
     if (!preservedLines) {
       return translatedText
