@@ -1,5 +1,6 @@
 import { browser } from "#imports"
 import { env } from "@/env"
+import { logger } from "@/utils/logger"
 import { onMessage, sendMessage } from "@/utils/message"
 
 let lastIsPinned = false
@@ -32,7 +33,9 @@ async function checkPinnedAndNotify() {
     { url: env.WXT_OFFICIAL_SITE_ORIGINS.map((origin: string) => `${origin}/*`) },
     (tabs) => {
       for (const tab of tabs) {
-        void sendMessage("pinStateChanged", { isPinned: isOnToolbar }, tab.id)
+        void sendMessage("pinStateChanged", { isPinned: isOnToolbar }, tab.id).catch((error) => {
+          logger.warn("[NewUserGuide] Failed to notify pin state", error)
+        })
       }
     },
   )

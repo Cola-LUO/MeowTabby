@@ -37,6 +37,7 @@ describe("background context menu", () => {
   beforeEach(() => {
     contextMenuClickListeners.length = 0
     vi.clearAllMocks()
+    sendMessageMock.mockResolvedValue(undefined)
 
     browser.contextMenus.create = vi.fn<(...args: any[]) => any>()
     browser.contextMenus.removeAll = vi.fn<(...args: any[]) => any>().mockResolvedValue(undefined)
@@ -155,10 +156,35 @@ describe("background context menu", () => {
     expect(browser.contextMenus.update).not.toHaveBeenCalled()
   })
 
+  it("waits until the background is ready before rebuilding the menu on a config change", async () => {
+    const { MENU_ID_TRANSLATE, registerContextMenuListeners } = await import("../context-menu")
+    let configWatcher: ((config: Config) => Promise<void>) | undefined
+    storage.watch = vi.fn<(...args: any[]) => any>((_key, callback) => {
+      configWatcher = callback
+    })
+    const { promise: ready, resolve: markReady } = Promise.withResolvers<void>()
+    registerContextMenuListeners(() => ready)
+    if (!configWatcher) {
+      throw new Error("Config watcher was not registered")
+    }
+
+    const rebuilt = configWatcher(createConfig(true))
+    await Promise.resolve()
+    expect(browser.contextMenus.removeAll).not.toHaveBeenCalled()
+
+    markReady()
+    await rebuilt
+    expect(browser.contextMenus.create).toHaveBeenCalledWith({
+      id: MENU_ID_TRANSLATE,
+      title: "Translate",
+      contexts: ["page"],
+    })
+  })
+
   it("records a scoped user refusal when the translate menu disables translation", async () => {
     const { MENU_ID_TRANSLATE, registerContextMenuListeners } = await import("../context-menu")
 
-    registerContextMenuListeners()
+    registerContextMenuListeners(async () => {})
 
     const clickHandler = contextMenuClickListeners[0]
     if (!clickHandler) {
@@ -182,7 +208,7 @@ describe("background context menu", () => {
     const { MENU_ID_SELECTION_TRANSLATE, registerContextMenuListeners } =
       await import("../context-menu")
 
-    registerContextMenuListeners()
+    registerContextMenuListeners(async () => {})
 
     const clickHandler = contextMenuClickListeners[0]
     if (!clickHandler) {
@@ -211,7 +237,7 @@ describe("background context menu", () => {
     const { MENU_ID_SELECTION_READ_ALOUD, registerContextMenuListeners } =
       await import("../context-menu")
 
-    registerContextMenuListeners()
+    registerContextMenuListeners(async () => {})
 
     const clickHandler = contextMenuClickListeners[0]
     if (!clickHandler) {
@@ -240,7 +266,7 @@ describe("background context menu", () => {
     const { MENU_ID_SELECTION_CUSTOM_ACTION_PREFIX, registerContextMenuListeners } =
       await import("../context-menu")
 
-    registerContextMenuListeners()
+    registerContextMenuListeners(async () => {})
 
     const clickHandler = contextMenuClickListeners[0]
     if (!clickHandler) {

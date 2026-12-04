@@ -177,6 +177,37 @@ export function registerNodeTranslationTriggerListeners({
     activeHotkeyEventKey = null
   }
 
+  // How often the page lost focus or went out of view. A key let go of after that
+  // goes to another window or tab, so a press from before it never ends here.
+  let focusLosses = 0
+
+  const dropHotkeyOnFocusLoss = () => {
+    focusLosses++
+    resetHotkeySession()
+  }
+
+  // How often a mouse button went down. A press that starts while its config is read
+  // came with a click, as when a tool sends Ctrl+click all at once.
+  let pointerPresses = 0
+
+  const cancelHotkeySession = () => {
+    isHotkeySessionPure = false
+    if (isHotkeyPressed && timerId) {
+      clearTimeout(timerId)
+      timerId = null
+    }
+  }
+
+  // Ctrl+click opens a link and Shift+click extends a selection. A page that cancels
+  // pointerdown gets no mousedown at all, and one can stop mousedown before the document.
+  const onButtonPress = () => {
+    if (shouldIgnoreEvent()) return
+    pointerPresses++
+    if (isHotkeyPressed) cancelHotkeySession()
+  }
+  window.addEventListener("pointerdown", onButtonPress, { capture: true, signal })
+  window.addEventListener("mousedown", onButtonPress, { capture: true, signal })
+
   document.addEventListener(
     "mousedown",
     (event) => {
@@ -240,14 +271,24 @@ export function registerNodeTranslationTriggerListeners({
     { signal },
   )
 
-  document.addEventListener(
+  // Heard on the window first, so another key counts even when something stops it on
+  // the way, as select-all does with Ctrl+A.
+  window.addEventListener(
     "keydown",
     (event) => {
+      const focusLossesAtPress = focusLosses
+      const pointerPressesAtPress = pointerPresses
       void (async () => {
         if (shouldIgnoreEvent()) return
         if (isEditableTarget(event.target)) return
 
         const config = await getCurrentConfig()
+        // The page lost focus while the config was read, as when a tool sends Ctrl+PgDn
+        // all at once to switch tabs. The key comes up in the other tab, so a press
+        // started now would never end.
+        if (focusLosses !== focusLossesAtPress || document.visibilityState === "hidden") return
+        const clickedMeanwhile = pointerPresses !== pointerPressesAtPress
+
         if (
           !config ||
           !config.pageTranslation.node.enabled ||
@@ -263,6 +304,7 @@ export function registerNodeTranslationTriggerListeners({
           if (!isHotkeyPressed) {
             isHotkeyPressed = true
             activeHotkeyEventKey = hotkeyEventKey
+            if (clickedMeanwhile) isHotkeySessionPure = false
             timerId = setTimeout(() => {
               void (async () => {
                 if (shouldIgnoreEvent()) return
@@ -300,18 +342,25 @@ export function registerNodeTranslationTriggerListeners({
             }
           }
         } else {
-          isHotkeySessionPure = false
-          if (isHotkeyPressed && timerId) {
-            clearTimeout(timerId)
-            timerId = null
-          }
+          cancelHotkeySession()
         }
       })()
+    },
+    { capture: true, signal },
+  )
+
+  // Keys released in another window or tab never reach this page.
+  window.addEventListener("blur", dropHotkeyOnFocusLoss, { signal })
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (document.visibilityState === "hidden") dropHotkeyOnFocusLoss()
     },
     { signal },
   )
 
-  document.addEventListener(
+  // Heard where keydown is, so a press the page keeps to itself still ends.
+  window.addEventListener(
     "keyup",
     (event) => {
       void (async () => {
@@ -352,7 +401,7 @@ export function registerNodeTranslationTriggerListeners({
         }
       })()
     },
-    { signal },
+    { capture: true, signal },
   )
 
   return () => {

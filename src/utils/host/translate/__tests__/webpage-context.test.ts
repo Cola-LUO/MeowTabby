@@ -17,21 +17,22 @@ vi.mock("@/utils/logger", () => ({
   },
 }))
 
+vi.mock("defuddle/full", () => ({
+  __esModule: true,
+  createMarkdownContent: mockCreateMarkdownContent,
+  default: class MockDefuddle {
+    constructor(...args: unknown[]) {
+      mockDefuddleConstructor(...args)
+    }
+
+    parse() {
+      return mockParse()
+    }
+  },
+}))
+
 async function loadModule() {
   vi.resetModules()
-  vi.doMock("defuddle/full", () => ({
-    __esModule: true,
-    createMarkdownContent: mockCreateMarkdownContent,
-    default: class MockDefuddle {
-      constructor(...args: unknown[]) {
-        mockDefuddleConstructor(...args)
-      }
-
-      parse() {
-        return mockParse()
-      }
-    },
-  }))
   return await import("../webpage-context")
 }
 
@@ -42,11 +43,8 @@ describe("getOrCreateWebPageContext", () => {
     mockParse.mockReset()
     mockWarn.mockReset()
 
-    mockParse.mockReturnValue({
-      content: "<h1>Readable page body</h1>",
-      contentMarkdown: "# Readable page body",
-    })
-    mockCreateMarkdownContent.mockReturnValue("# Converted readable page body")
+    mockParse.mockReturnValue({ content: "<h1>Readable page body</h1>" })
+    mockCreateMarkdownContent.mockReturnValue("# Readable page body")
 
     document.head.innerHTML = ""
     document.title = "Original Title"
@@ -73,17 +71,91 @@ describe("getOrCreateWebPageContext", () => {
     expect(mockDefuddleConstructor).toHaveBeenCalledTimes(1)
   })
 
-  it("parses webpage content as markdown with Defuddle", async () => {
+  it("builds the context once for callers that arrive while it is being built", async () => {
+    const { getOrCreateWebPageContext } = await loadModule()
+
+    // The first screen of a page starts all of its paragraphs at once.
+    const results = await Promise.all(Array.from({ length: 5 }, () => getOrCreateWebPageContext()))
+
+    expect(mockDefuddleConstructor).toHaveBeenCalledTimes(1)
+    for (const result of results) {
+      expect(result).toBe(results[0])
+    }
+
+    await getOrCreateWebPageContext()
+    expect(mockDefuddleConstructor).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not hand a build for the previous URL to a caller on the new one", async () => {
+    const { getOrCreateWebPageContext } = await loadModule()
+
+    const firstUrl = window.location.href
+    const first = getOrCreateWebPageContext()
+    document.title = "Next Article Title"
+    window.history.replaceState({}, "", "/article-2")
+    const second = getOrCreateWebPageContext()
+
+    expect(await first).toMatchObject({ url: firstUrl, webTitle: "Original Title" })
+    expect((await second)?.webTitle).toBe("Next Article Title")
+    expect((await second)?.url).toBe(window.location.href)
+    expect(mockDefuddleConstructor).toHaveBeenCalledTimes(2)
+    expect(mockDefuddleConstructor).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Original Title" }),
+      expect.objectContaining({ url: firstUrl }),
+    )
+
+    // The newer build is the one kept.
+    expect(await getOrCreateWebPageContext()).toEqual(await second)
+    expect(mockDefuddleConstructor).toHaveBeenCalledTimes(2)
+  })
+
+  it("extracts webpage content with Defuddle and converts it to markdown", async () => {
     const { getOrCreateWebPageContext } = await loadModule()
 
     const result = await getOrCreateWebPageContext()
 
     expect(result?.webContent).toBe("# Readable page body")
-    expect(mockDefuddleConstructor).toHaveBeenCalledWith(document, {
-      separateMarkdown: true,
-      url: window.location.href,
-      useAsync: false,
+    expect(mockDefuddleConstructor).toHaveBeenCalledWith(
+      expect.objectContaining({ title: document.title }),
+      {
+        url: window.location.href,
+        useAsync: false,
+      },
+    )
+    expect(mockCreateMarkdownContent).toHaveBeenCalledWith(
+      "<h1>Readable page body</h1>",
+      window.location.href,
+    )
+  })
+
+  it("converts only the leading content that fits the context limit", async () => {
+    const leading = `<p>${"a".repeat(1500)}</p><p>${"b".repeat(1500)}</p>`
+    const cladogram =
+      '<table class="clade"><tr><td>'.repeat(20) + "Anura" + "</td></tr></table>".repeat(20)
+    mockParse.mockReturnValueOnce({
+      content: `<article>${leading}<h2>Phylogeny</h2>${cladogram}</article>`,
     })
+    const { getOrCreateWebPageContext } = await loadModule()
+
+    await getOrCreateWebPageContext()
+
+    expect(mockCreateMarkdownContent).toHaveBeenCalledWith(
+      `<article>${leading}</article>`,
+      window.location.href,
+    )
+  })
+
+  it("flattens tables nested inside other tables before converting to markdown", async () => {
+    const cladogram =
+      '<table class="clade"><tr><td>'.repeat(20) + "Anura" + "</td></tr></table>".repeat(20)
+    mockParse.mockReturnValueOnce({ content: `<article><p>Frogs</p>${cladogram}</article>` })
+    const { getOrCreateWebPageContext } = await loadModule()
+
+    await getOrCreateWebPageContext()
+
+    const markdownSource = String(mockCreateMarkdownContent.mock.lastCall?.[0])
+    expect(markdownSource.match(/<table/g)).toHaveLength(1)
+    expect(markdownSource).toContain("Anura")
   })
 
   it("reads webpage description from meta tags", async () => {
@@ -95,19 +167,6 @@ describe("getOrCreateWebPageContext", () => {
     expect(result?.webDescription).toBe("Article description")
   })
 
-  it("converts Defuddle HTML content when a separate markdown field is missing", async () => {
-    mockParse.mockReturnValueOnce({ content: "<h1>Readable page body</h1>" })
-    const { getOrCreateWebPageContext } = await loadModule()
-
-    const result = await getOrCreateWebPageContext()
-
-    expect(result?.webContent).toBe("# Converted readable page body")
-    expect(mockCreateMarkdownContent).toHaveBeenCalledWith(
-      "<h1>Readable page body</h1>",
-      window.location.href,
-    )
-  })
-
   it("refreshes the cached title and content after the URL changes", async () => {
     const { getOrCreateWebPageContext } = await loadModule()
 
@@ -115,7 +174,7 @@ describe("getOrCreateWebPageContext", () => {
 
     document.title = "Next Article Title"
     document.body.innerHTML = "<main>Next article body</main>"
-    mockParse.mockReturnValueOnce({ contentMarkdown: "## Next readable page body" })
+    mockCreateMarkdownContent.mockReturnValueOnce("## Next readable page body")
     window.history.replaceState({}, "", "/article-2")
 
     const second = await getOrCreateWebPageContext()
@@ -131,7 +190,7 @@ describe("getOrCreateWebPageContext", () => {
 
     const longContent = "x".repeat(2100)
     document.body.innerHTML = `<main>${longContent}</main>`
-    mockParse.mockReturnValueOnce({ contentMarkdown: longContent })
+    mockCreateMarkdownContent.mockReturnValueOnce(longContent)
 
     const result = await getOrCreateWebPageContext()
 
