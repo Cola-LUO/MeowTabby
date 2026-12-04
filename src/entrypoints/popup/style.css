@@ -68,3 +68,27 @@ html.dark::-webkit-scrollbar-thumb:active,
     scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
   }
 }
+
+/* B：更通透的暖橙玻璃，滚动内容从底栏后经过。 */
+.popup-glass-footer {
+  background: linear-gradient(
+    105deg,
+    rgba(255, 250, 240, 0.4) 0%,
+    rgba(255, 230, 193, 0.25) 48%,
+    rgba(255, 197, 117, 0.4) 100%
+  );
+  border-top-color: rgba(255, 255, 255, 0.69);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.012);
+}
+
+.dark .popup-glass-footer {
+  background: linear-gradient(
+    105deg,
+    rgba(40, 38, 42, 0.45) 0%,
+    rgba(74, 54, 40, 0.35) 50%,
+    rgba(132, 82, 33, 0.45) 100%
+  );
+  border-top-color: rgba(255, 199, 124, 0.2);
+}

@@ -27,14 +27,14 @@ function App() {
     <div
       className={
         constrainedHeight !== null
-          ? "flex flex-col overflow-hidden bg-background"
-          : "flex flex-col bg-background"
+          ? "relative flex flex-col overflow-hidden bg-background"
+          : "relative flex flex-col bg-background"
       }
       style={constrainedHeight !== null ? { height: `${constrainedHeight}px` } : undefined}
     >
       <div
         data-popup-scroll=""
-        className="min-h-0 flex-1 overflow-y-auto bg-background bg-[radial-gradient(175px_135px_at_94%_3%,rgba(255,176,59,0.18)_0%,rgba(255,176,59,0.05)_55%,transparent_100%)] text-[#262629] dark:bg-[radial-gradient(175px_135px_at_94%_3%,rgba(255,176,59,0.14)_0%,rgba(255,176,59,0.04)_55%,transparent_100%)] dark:text-[#ececee]"
+        className="min-h-0 flex-1 scroll-pb-10 overflow-y-auto bg-background bg-[radial-gradient(175px_135px_at_94%_3%,rgba(255,176,59,0.18)_0%,rgba(255,176,59,0.05)_55%,transparent_100%)] text-[#262629] dark:bg-[radial-gradient(175px_135px_at_94%_3%,rgba(255,176,59,0.14)_0%,rgba(255,176,59,0.04)_55%,transparent_100%)] dark:text-[#ececee]"
       >
         <div ref={contentRef} className="flex flex-col gap-4 px-6 pt-5 pb-4">
           {/* gap-2 + a non-shrinking icon rail is what bounds the account menu:
@@ -59,10 +59,11 @@ function App() {
           <Hotkey />
           <AISmartContext />
         </div>
+        <div aria-hidden="true" className="h-10" />
       </div>
       <div
         ref={footerRef}
-        className="flex shrink-0 items-center justify-between border-t border-[rgba(255,176,59,0.22)] bg-background bg-[radial-gradient(200px_90px_at_94%_100%,rgba(255,176,59,0.34)_0%,rgba(255,176,59,0.14)_52%,transparent_100%)] px-2 py-1 text-[#262629] dark:border-[rgba(255,176,59,0.16)] dark:bg-[radial-gradient(200px_90px_at_94%_100%,rgba(255,176,59,0.28)_0%,rgba(255,176,59,0.10)_52%,transparent_100%)] dark:text-[#ececee]"
+        className="popup-glass-footer absolute inset-x-0 bottom-0 z-10 flex h-10 items-center justify-between border-t px-2 py-1 text-[#262629] dark:text-[#ececee]"
       >
         <button
           type="button"
