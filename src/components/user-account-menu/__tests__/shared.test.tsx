@@ -5,7 +5,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { renderHook, waitFor, act } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-vi.mock("@/env", () => ({ env: { WXT_BILLING_API_URL: "https://billing.test" } }))
+vi.mock("@/env", () => ({
+  env: {
+    WXT_BILLING_API_URL: "https://billing.test",
+    WXT_OFFICIAL_SITE_ORIGINS: ["https://netxmeow.top"],
+  },
+}))
 vi.mock("@/utils/message", () => ({
   sendMessage: vi.fn<(...args: any[]) => any>(),
 }))
@@ -92,6 +97,16 @@ describe("useUserAccountMenu (billing)", () => {
     await waitFor(() => {
       expect(billingLogout).toHaveBeenCalledWith("s1")
       expect(clearBillingSession).toHaveBeenCalled()
+    })
+  })
+
+  it("opens the website login in a new tab", async () => {
+    vi.mocked(getBillingSession).mockResolvedValue(null)
+    const { result } = renderHook(() => useUserAccountMenu(), { wrapper: withQueryClient })
+    await waitFor(() => expect(result.current.isPending).toBe(false))
+    act(() => result.current.openAccountLogin())
+    expect(sendMessage).toHaveBeenCalledWith("openPage", {
+      url: "https://netxmeow.top/meowtabby/login/",
     })
   })
 

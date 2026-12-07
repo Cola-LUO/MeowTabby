@@ -70,7 +70,7 @@ export function UserAccountMenuPopup() {
         </span>
         <button
           type="button"
-          onClick={account.openAccountSettings}
+          onClick={account.openAccountLogin}
           className="h-6 shrink-0 cursor-pointer rounded-full border border-black/12 bg-white px-2.5 text-[11.5px] font-medium text-[#262629] hover:bg-neutral-100 dark:border-white/14 dark:bg-[#222226] dark:text-[#ececee] dark:hover:bg-neutral-800"
         >
           {i18n.t("account.login")}

@@ -53,7 +53,7 @@ export function UserAccountMenuSidebar() {
           <SidebarMenuButton
             size="lg"
             tooltip={i18n.t("account.login")}
-            onClick={account.openAccountSettings}
+            onClick={account.openAccountLogin}
             className="cursor-pointer"
           >
             {avatar}

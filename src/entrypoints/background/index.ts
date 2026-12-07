@@ -52,10 +52,11 @@ export default defineBackground({
         "lastSyncedConfig$",
       ])
       await ensureInitializedConfig()
+      const freshConfig = await isFreshInstalledConfig()
 
-      // Open the local settings page (options.html) when extension is installed
-      if (details.reason === "install") {
-        await openOptionsPage()
+      // 重新加载未打包扩展也会收到 install，只有新配置才打开官网。
+      if (details.reason === "install" && freshConfig) {
+        await browser.tabs.create({ url: "https://netxmeow.top/meowtabby/", active: true })
       }
 
       // Deliberately last: probing Google Translate can hang for seconds on networks that
@@ -65,7 +66,7 @@ export default defineBackground({
       // extension reports "install" while the developer's provider choice is still in
       // storage, and a config rebuilt from defaults after failing validation during an
       // update deserves the same provider selection a fresh install gets.
-      if (await isFreshInstalledConfig()) {
+      if (freshConfig) {
         await selectFreshTranslateProviders()
       }
 

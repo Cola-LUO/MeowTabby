@@ -117,12 +117,6 @@ export const billingRegister = (input: { email: string; password: string; displa
     body: { email: input.email, password: input.password, display_name: input.displayName ?? "" },
   })
 
-export const billingVerifyCode = (input: { email: string; code: string }) =>
-  billingJson<{ message: string }>("/verify-code", { body: input })
-
-export const billingResendVerify = (email: string) =>
-  billingJson<{ message: string }>("/resend-verify", { body: { email } })
-
 export const billingLogin = (input: { email: string; password: string }) =>
   billingJson<BillingLoginResult>("/login", { body: input })
 

@@ -12,6 +12,7 @@ import {
   getBillingSession,
   onBillingSessionChanged,
 } from "@/utils/billing/session"
+import { BILLING_LOGIN_URL } from "@/utils/billing/website"
 import { i18n } from "@/utils/i18n"
 import { sendMessage } from "@/utils/message"
 import { cn } from "@/utils/styles/utils"
@@ -36,6 +37,10 @@ function getUserInitials(name: string | null | undefined) {
       : Array.from(normalizedName).slice(0, 2).join("")
 
   return initials.toUpperCase()
+}
+
+function openAccountLogin() {
+  void sendMessage("openPage", { url: BILLING_LOGIN_URL })
 }
 
 export function openAccountSettings() {
@@ -99,6 +104,7 @@ export function useUserAccountMenu() {
     points: formatBalanceAsPoints(meQuery.data?.balance),
     isPending: sessionPending,
     logout,
+    openAccountLogin,
     openAccountSettings,
     avatarSrc: session ? "" : guest,
     fallbackText: session ? getUserInitials(displayName) : "G",

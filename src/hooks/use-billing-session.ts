@@ -27,5 +27,5 @@ export function useBillingSession() {
     }
   }, [])
 
-  return { session, setSession, sessionLoading }
+  return { session, sessionLoading }
 }
