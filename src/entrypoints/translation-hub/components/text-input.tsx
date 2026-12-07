@@ -2,8 +2,10 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai"
 import { Button } from "@/components/ui/base-ui/button"
 import { Textarea } from "@/components/ui/base-ui/textarea"
 import { i18n } from "@/utils/i18n"
+import { recordTranslationUse } from "@/utils/usage-statistics"
 import {
   inputTextAtom,
+  selectedProviderIdsAtom,
   sourceLangCodeAtom,
   targetLangCodeAtom,
   translateRequestAtom,
@@ -13,10 +15,12 @@ export function TextInput() {
   const [value, setValue] = useAtom(inputTextAtom)
   const sourceLangCode = useAtomValue(sourceLangCodeAtom)
   const targetLangCode = useAtomValue(targetLangCodeAtom)
+  const selectedProviders = useAtomValue(selectedProviderIdsAtom)
   const setTranslateRequest = useSetAtom(translateRequestAtom)
 
   const handleTranslate = () => {
     if (!value.trim()) return
+    if (selectedProviders.length > 0) void recordTranslationUse()
     setTranslateRequest({
       inputText: value,
       sourceLanguage: sourceLangCode,

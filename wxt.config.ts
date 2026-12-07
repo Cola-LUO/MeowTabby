@@ -94,6 +94,9 @@ export default defineConfig({
     }),
   }),
   zip: {
+    ...(process.env.WXT_STORE_RELEASE === "true" && {
+      artifactTemplate: "{{name}}-{{packageVersion}}-{{browser}}-store.zip",
+    }),
     includeSources: [
       "src/**/*",
       "public/**/*",

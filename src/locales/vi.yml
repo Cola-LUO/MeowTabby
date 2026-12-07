@@ -415,9 +415,12 @@ options:
         title: Trải nghiệm Beta
         description: Bật các tính năng thử nghiệm có thể chưa ổn định
       analytics:
-        title: Giúp cải thiện trải nghiệm người dùng
-        tooltip: Khi bật, MeowTabby sẽ gửi các tín hiệu sử dụng ẩn danh để phát hiện lỗi, xác minh tính ổn định của tính năng, tối ưu hiệu năng và độ tinh chỉnh UX, đồng thời giúp chúng tôi ưu tiên những gì cần xây tiếp theo.
-        description: Cải thiện MeowTabby bằng cách giúp chúng tôi tìm lỗi, tinh chỉnh giao diện và hơn thế nữa
+        title: Chia sẻ số liệu sử dụng
+        description: Gửi số liệu cài đặt, gỡ cài đặt và sử dụng bản dịch cho MeowTabby
+        notice: Gửi sự kiện cài đặt, gỡ cài đặt và sử dụng tính năng dịch cho MeowTabby để cải thiện sản phẩm. Hệ thống ghi lại thời gian nhận và mã cài đặt ngẫu nhiên. <strong>Số liệu không lưu văn bản gốc, bản dịch, URL của trang hay địa chỉ IP gốc. Bạn có thể tắt bất cứ lúc nào trong mục trải nghiệm người dùng của cài đặt chung.</strong>
+        decline: Giữ tắt
+        accept: Đồng ý và bật
+        saveFailed: Không thể cập nhật cài đặt chia sẻ số liệu. Vui lòng thử lại.
   shortcuts:
     title: Phím tắt
     pageDescription: Đặt các phím kích hoạt bản dịch khi bạn đọc.

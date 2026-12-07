@@ -36,6 +36,8 @@ SKIP_FREE_API=true pnpm test
 
 The Chrome production build is written to `.output/chrome-mv3/`. To load it, enable Developer mode at `chrome://extensions` and select that directory. Use `pnpm build:edge` or `pnpm build:firefox` for the other browsers.
 
+Use `pnpm zip:store:chrome` and `pnpm zip:store:edge` to create the ZIP files for store submission. The filenames end in `-store.zip`. Optional usage statistics are available in these releases after installation and user consent.
+
 See [.env.example](./.env.example) for environment variables and [PROJECT_DOCS.md](./PROJECT_DOCS.md) for PDF implementation details.
 
 ## 3. Acknowledgments and license

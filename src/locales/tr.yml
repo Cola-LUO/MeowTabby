@@ -415,9 +415,12 @@ options:
         title: Beta deneyimi
         description: Henüz kararsız olabilecek deneysel özellikleri açın
       analytics:
-        title: Kullanıcı deneyimini geliştirmemize yardımcı ol
-        tooltip: Açık olduğunda MeowTabby, hataları yakalamak, özelliklerin güvenilir çalıştığını doğrulamak, performansı ve UX ayrıntılarını iyileştirmek ve sıradaki önceliklerimizi belirlemek için anonim kullanım sinyalleri gönderir.
-        description: Hataları bulmamıza, arayüzü iyileştirmemize ve daha fazlasına yardım ederek MeowTabby'u geliştirin
+        title: Kullanım istatistiklerini paylaş
+        description: Kurulum, kaldırma ve çeviri kullanım istatistiklerini MeowTabby’ye gönderir
+        notice: Ürünü iyileştirmek için kurulum, kaldırma ve çeviri kullanım olaylarını MeowTabby’ye gönderir. Alınma zamanı ve rastgele bir kurulum kimliği kaydedilir. <strong>İstatistikler kaynak metni, çevirileri, sayfa URL’lerini veya ham IP adreslerini saklamaz. Genel ayarlardaki kullanıcı deneyimi bölümünden bu seçeneği dilediğiniz zaman kapatabilirsiniz.</strong>
+        decline: Kapalı bırak
+        accept: Kabul et ve aç
+        saveFailed: Kullanım istatistiği ayarı güncellenemedi. Lütfen tekrar deneyin.
   shortcuts:
     title: Kısayollar
     pageDescription: Okurken çeviriyi başlatan tuşları belirleyin.

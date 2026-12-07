@@ -46,6 +46,7 @@ import { getProviderOptionsWithOverride } from "@/utils/providers/options"
 import { checkProviderAvailability } from "@/utils/providers/provider-ref"
 import { getSelectableProvidersForCapability } from "@/utils/providers/provider-registry"
 import { getTopLevelReasoning } from "@/utils/providers/reasoning"
+import { recordTranslationUse } from "@/utils/usage-statistics"
 import { shadowWrapper } from "../.."
 import { SelectionToolbarErrorAlert } from "../../components/selection-toolbar-error-alert"
 import { SelectionToolbarFooterContent } from "../../components/selection-toolbar-footer-content"
@@ -450,6 +451,7 @@ export function SelectionTranslationProvider({ children }: { children: ReactNode
         return
       }
 
+      void recordTranslationUse()
       try {
         let nextTranslatedText = ""
         if (provider.kind === "system") {

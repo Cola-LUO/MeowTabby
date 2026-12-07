@@ -68,6 +68,7 @@ import { removeReactShadowHost } from "@/utils/react-shadow-host/create-shadow-h
 import { isTranslationCancelledError } from "@/utils/request/cancellation"
 import { createWorkPacer } from "@/utils/scheduler"
 import { getEffectiveSiteRule } from "@/utils/site-rules/effective"
+import { recordTranslationUse } from "@/utils/usage-statistics"
 
 type SimpleIntersectionOptions = Omit<IntersectionObserverInit, "threshold"> & {
   threshold?: number
@@ -443,6 +444,7 @@ export class PageTranslationManager implements IPageTranslationManager {
       }
       this.startDocumentTitleTracking()
 
+      if (window === window.top) void recordTranslationUse()
       await this.startPageWalk(config)
 
       if (trackedContext) {

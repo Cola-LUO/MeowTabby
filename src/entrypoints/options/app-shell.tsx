@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { SidebarInset } from "@/components/ui/base-ui/sidebar"
 import { AppSidebar } from "./app-sidebar"
+import { UsageStatisticsPrompt } from "./app-sidebar/usage-statistics-prompt"
 import { NarrowTopBar } from "./narrow-top-bar"
 
 /**
@@ -12,6 +13,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <>
       <AppSidebar />
+      <UsageStatisticsPrompt />
       <SidebarInset className="min-w-0">
         <NarrowTopBar />
         {children}

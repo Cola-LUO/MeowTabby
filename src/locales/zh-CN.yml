@@ -422,9 +422,12 @@ options:
         title: Beta 体验
         description: 开启可能还不稳定的实验性功能
       analytics:
-        title: 帮助改进用户体验
-        tooltip: 开启后，MeowTabby 会发送匿名的产品使用信号，用于发现 bug、验证功能是否稳定、优化性能与交互细节，并帮助我们决定接下来优先投入的方向。
-        description: 通过帮助我们定位 bug、优化界面布局等改善 MeowTabby
+        title: 发送使用统计
+        description: 向翻译喵发送安装、卸载和翻译使用统计
+        notice: 开启后，安装、卸载和翻译使用事件会发送给翻译喵，用于改进产品。统计会记录接收时间和随机安装标识，<strong>不保存原文、译文、网页地址或原始 IP。你可以随时在「通用设置 → 使用体验」关闭。</strong>
+        decline: 暂不开启
+        accept: 同意并开启
+        saveFailed: 未能更新使用统计设置，请重试。
   shortcuts:
     title: 快捷键
     pageDescription: 设置阅读时触发翻译的按键。

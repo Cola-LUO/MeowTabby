@@ -28,6 +28,8 @@
     "zip": "wxt zip",
     "zip:model": "WXT_BUNDLE_MODEL=true wxt zip",
     "zip:edge": "wxt zip -b edge",
+    "zip:store:chrome": "WXT_STORE_RELEASE=true wxt zip -b chrome",
+    "zip:store:edge": "WXT_STORE_RELEASE=true wxt zip -b edge",
     "zip:firefox": "wxt zip -b firefox --mv3",
     "zip:all": "pnpm zip && pnpm zip:edge && pnpm zip:firefox",
     "release": "changeset git-tag",

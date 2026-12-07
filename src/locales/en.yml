@@ -422,9 +422,12 @@ options:
         title: Beta experience
         description: Turn on experimental features that may still be unstable
       analytics:
-        title: Help improve user experience
-        tooltip: When enabled, MeowTabby sends anonymous product usage signals so we can catch bugs, verify feature reliability, improve performance and UX polish, and prioritize future work.
-        description: Improve MeowTabby by helping us locate bugs, refine layouts, and more
+        title: Share usage statistics
+        description: Send install, uninstall, and translation usage statistics to MeowTabby
+        notice: Help improve MeowTabby by sharing install, uninstall, and translation usage events with MeowTabby. Events include a random installation ID and the time received. <strong>The statistics do not store original text, translations, page URLs, or raw IP addresses. You can turn this off here under General settings → User experience.</strong>
+        decline: Keep off
+        accept: Agree and enable
+        saveFailed: Could not update your usage statistics setting. Please try again.
   shortcuts:
     title: Shortcuts
     pageDescription: Set the keys that trigger translation while you read.

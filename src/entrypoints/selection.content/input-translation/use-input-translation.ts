@@ -9,6 +9,7 @@ import { INPUT_REPLACE_REQUEST_TYPE } from "@/utils/constants/input-injector"
 import { translateTextForInput } from "@/utils/host/translate/translate-variants"
 import { HostedAiProviderUnavailableError } from "@/utils/providers/provider-ref"
 import { resolveProviderRefForCapability } from "@/utils/providers/provider-registry"
+import { recordTranslationUse } from "@/utils/usage-statistics"
 
 const SPACE_KEY = " "
 const TRIGGER_COUNT = 3
@@ -189,6 +190,7 @@ export function useInputTranslation() {
       const originalText = text
 
       try {
+        void recordTranslationUse()
         const translatedText = await trackFeatureAttempt(
           {
             ...createFeatureUsageContext(

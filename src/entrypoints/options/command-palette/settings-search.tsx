@@ -1,4 +1,4 @@
-import { useAtom } from "jotai"
+import { useAtom, useAtomValue } from "jotai"
 import { useEffect, useMemo, useRef } from "react"
 import { useLocation, useNavigate } from "react-router"
 import {
@@ -11,6 +11,7 @@ import {
   CommandList,
 } from "@/components/ui/base-ui/command"
 import { useBillingSession } from "@/hooks/use-billing-session"
+import { usageStatisticsAvailableAtom } from "@/utils/atoms/analytics"
 import { i18n } from "@/utils/i18n"
 import { commandPaletteOpenAtom } from "./atoms"
 import { SEARCH_ITEMS } from "./search-items"
@@ -35,6 +36,7 @@ export function SettingsSearch() {
   const lastHandledLocationRef = useRef<string | null>(null)
   const { session } = useBillingSession()
   const signedIn = session !== null
+  const usageStatisticsAvailable = useAtomValue(usageStatisticsAvailableAtom)
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -50,6 +52,7 @@ export function SettingsSearch() {
   const groupedItems = useMemo(() => {
     const groups = new Map<(typeof SEARCH_ITEMS)[number]["pageKey"], typeof SEARCH_ITEMS>()
     for (const item of SEARCH_ITEMS) {
+      if (item.sectionId === "analytics" && !usageStatisticsAvailable) continue
       const existing = groups.get(item.pageKey)
       if (existing) {
         existing.push(item)
@@ -58,7 +61,7 @@ export function SettingsSearch() {
       }
     }
     return groups
-  }, [])
+  }, [usageStatisticsAvailable])
 
   useEffect(() => {
     const sectionId = getSectionIdFromSearch(search)

@@ -1,31 +1,35 @@
-import { useAtom } from "jotai"
-import { HelpTooltip } from "@/components/help-tooltip"
+import { useAtom, useAtomValue } from "jotai"
 import { Switch } from "@/components/ui/base-ui/switch"
-import { analyticsEnabledAtom } from "@/utils/atoms/analytics"
+import {
+  usageStatisticsAvailableAtom,
+  usageStatisticsBusyAtom,
+  usageStatisticsConsentAtom,
+} from "@/utils/atoms/analytics"
 import { i18n } from "@/utils/i18n"
 import { ConfigItem } from "../../../components/config-item"
 
 export function AnalyticsItem() {
-  const [analyticsEnabled, setAnalyticsEnabled] = useAtom(analyticsEnabledAtom)
+  const [consent, setConsent] = useAtom(usageStatisticsConsentAtom)
+  const available = useAtomValue(usageStatisticsAvailableAtom)
+  const busy = useAtomValue(usageStatisticsBusyAtom)
+  const title = i18n.t("options.preference.userExperience.analytics.title")
+
+  if (!available) return null
 
   return (
     <ConfigItem
       id="analytics"
-      title={
-        <span className="flex items-center gap-1.5">
-          {i18n.t("options.preference.userExperience.analytics.title")}
-          {/* The description stays short, so the tooltip carries what is actually collected. */}
-          <HelpTooltip contentClassName="max-w-80">
-            {i18n.t("options.preference.userExperience.analytics.tooltip")}
-          </HelpTooltip>
-        </span>
-      }
-      description={i18n.t("options.preference.userExperience.analytics.description")}
+      title={title}
+      description={i18n
+        .t("options.preference.userExperience.analytics.notice")
+        .replace(/<\/?strong>/g, "")}
     >
       <Switch
-        checked={analyticsEnabled}
+        aria-label={title}
+        checked={consent === true}
+        disabled={busy || consent === undefined}
         onCheckedChange={(checked) => {
-          void setAnalyticsEnabled(checked)
+          void setConsent(checked)
         }}
       />
     </ConfigItem>

@@ -23,6 +23,7 @@ import {
   resolveProviderRefForCapability,
 } from "@/utils/providers/provider-registry"
 import { cn } from "@/utils/styles/utils"
+import { recordTranslationUse } from "@/utils/usage-statistics"
 import {
   selectedProviderIdsAtom,
   translateRequestAtom,
@@ -185,7 +186,10 @@ export function TranslationCard({
             <Button
               variant="ghost"
               size="icon"
-              onClick={requestTranslation}
+              onClick={() => {
+                void recordTranslationUse()
+                requestTranslation()
+              }}
               className="h-7 w-7"
               title={i18n.t("translationHub.retryTranslation")}
             >

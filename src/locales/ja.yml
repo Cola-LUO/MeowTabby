@@ -415,9 +415,12 @@ options:
         title: Beta 体験
         description: まだ不安定な可能性がある実験的機能を有効にします
       analytics:
-        title: ユーザー体験の改善に協力する
-        tooltip: 有効にすると、MeowTabby は匿名の利用シグナルを送信し、不具合の発見、機能の安定性確認、性能や UX の改善、今後優先すべき機能の判断に役立てます。
-        description: バグの特定や UI レイアウトの改善などを通じて MeowTabby をより良くします
+        title: 利用統計を送信
+        description: インストール、アンインストール、翻訳の利用統計を MeowTabby に送信します
+        notice: 製品の改善のため、インストール、アンインストール、翻訳の利用イベントを MeowTabby に送信します。受信時刻とランダムなインストール ID を記録します。<strong>原文、翻訳文、ページの URL、元の IP アドレスは統計に保存されません。この設定は「一般設定 → ユーザー体験」でいつでもオフにできます。</strong>
+        decline: オフのままにする
+        accept: 同意して有効にする
+        saveFailed: 利用統計の設定を更新できませんでした。もう一度お試しください。
   shortcuts:
     title: ショートカット
     pageDescription: 読みながら翻訳を実行するキーを設定します。

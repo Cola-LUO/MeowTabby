@@ -415,9 +415,12 @@ options:
         title: Beta 체험
         description: 아직 불안정할 수 있는 실험적 기능을 켭니다
       analytics:
-        title: 사용자 경험 개선에 기여
-        tooltip: 켜면 MeowTabby가 익명 사용 신호를 전송하여 버그를 찾아내고, 기능 안정성을 검증하고, 성능과 UX 디테일을 개선하며, 앞으로 무엇을 우선적으로 만들지 결정하는 데 활용합니다.
-        description: 버그를 찾고 UI 레이아웃을 다듬는 등 MeowTabby 개선에 기여합니다
+        title: 사용 통계 공유
+        description: 설치, 제거 및 번역 사용 통계를 MeowTabby에 보냅니다
+        notice: 제품을 개선하기 위해 설치, 제거 및 번역 사용 이벤트를 MeowTabby에 보냅니다. 수신 시간과 무작위 설치 ID를 기록하며, <strong>원문, 번역문, 페이지 URL 또는 원본 IP 주소는 통계에 저장하지 않습니다. 일반 설정 → 사용 경험에서 언제든지 끌 수 있습니다.</strong>
+        decline: 끄기 유지
+        accept: 동의하고 켜기
+        saveFailed: 사용 통계 설정을 업데이트하지 못했습니다. 다시 시도해 주세요.
   shortcuts:
     title: 단축키
     pageDescription: 읽는 중에 번역을 실행하는 키를 설정합니다.

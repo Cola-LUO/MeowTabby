@@ -10,7 +10,6 @@ import { onMessage } from "@/utils/message"
 import { openOptionsPage } from "@/utils/navigation"
 import { SessionCacheGroupRegistry } from "@/utils/session-cache/session-cache-group-registry"
 import { runAiSegmentSubtitles } from "./ai-segmentation"
-import { setupAnalyticsMessageHandlers } from "./analytics"
 import { dispatchBackgroundStreamPort } from "./background-stream"
 import { initializeActionIcons, registerActionIconListeners } from "./browser-action-icon"
 import { ensureInitializedConfig, isFreshInstalledConfig } from "./config"
@@ -38,11 +37,13 @@ import {
 } from "./translation-queues"
 import { translationMessage } from "./translation-signal"
 import { setupTTSPlaybackMessageHandlers } from "./tts-playback"
+import { markStatisticsInstallation, setupUsageStatistics } from "./usage-statistics"
 
 export default defineBackground({
   type: "module",
   main: () => {
     logger.info("Hello background!", { id: browser.runtime.id })
+    const usageStatisticsAvailable = setupUsageStatistics()
 
     browser.runtime.onInstalled.addListener(async (details) => {
       // 清理已下线的 Google Drive 同步凭证和配置副本。
@@ -56,7 +57,15 @@ export default defineBackground({
 
       // 重新加载未打包扩展也会收到 install，只有新配置才打开官网。
       if (details.reason === "install" && freshConfig) {
-        await browser.tabs.create({ url: "https://netxmeow.top/meowtabby/", active: true })
+        const statisticsAvailable = await usageStatisticsAvailable
+        if (statisticsAvailable) {
+          await markStatisticsInstallation()
+          await openOptionsPage({ route: "/preference" })
+        }
+        await browser.tabs.create({
+          url: "https://netxmeow.top/meowtabby/",
+          active: !statisticsAvailable,
+        })
       }
 
       // Deliberately last: probing Google Translate can hang for seconds on networks that
@@ -117,7 +126,6 @@ export default defineBackground({
     })
 
     newUserGuide()
-    setupAnalyticsMessageHandlers()
     translationMessage()
     setupSelectionToolbarHiddenUntilReload()
     registerActionIconListeners()

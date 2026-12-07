@@ -1,50 +1,42 @@
 import { atom } from "jotai"
-import { z } from "zod"
-import {
-  ANALYTICS_ENABLED_STORAGE_KEY,
-  DEFAULT_ANALYTICS_ENABLED,
-} from "@/utils/constants/analytics"
-import { logger } from "../logger"
-import { storageAdapter } from "./storage-adapter"
+import { storage } from "#imports"
+import { toastManager } from "@/components/ui/base-ui/toast"
+import { i18n } from "@/utils/i18n"
+import { sendMessage } from "@/utils/message"
+import { isStoreUsageStatisticsAvailable, USAGE_STATISTICS_CONSENT } from "@/utils/usage-statistics"
 
-const analyticsEnabledSchema = z.boolean()
+const consentValueAtom = atom<boolean | null | undefined>(undefined)
 
-export const baseAnalyticsEnabledAtom = atom<boolean>(DEFAULT_ANALYTICS_ENABLED)
+consentValueAtom.onMount = (set) => {
+  const unwatch = storage.watch<boolean>(USAGE_STATISTICS_CONSENT, set)
+  void storage
+    .getItem<boolean>(USAGE_STATISTICS_CONSENT)
+    .then(set)
+    .catch(() => {})
+  return unwatch
+}
 
-export const analyticsEnabledAtom = atom(
-  (get) => get(baseAnalyticsEnabledAtom),
-  async (get, set, nextEnabled: boolean) => {
-    const previousEnabled = get(baseAnalyticsEnabledAtom)
-    set(baseAnalyticsEnabledAtom, nextEnabled)
+export const usageStatisticsBusyAtom = atom(false)
+export const usageStatisticsAvailableAtom = atom(false)
+usageStatisticsAvailableAtom.onMount = (set) => {
+  void isStoreUsageStatisticsAvailable().then(set)
+}
 
+export const usageStatisticsConsentAtom = atom(
+  (get) => get(consentValueAtom),
+  async (get, set, enabled: boolean) => {
+    if (get(usageStatisticsBusyAtom)) return
+    set(usageStatisticsBusyAtom, true)
     try {
-      await storageAdapter.set(ANALYTICS_ENABLED_STORAGE_KEY, nextEnabled, analyticsEnabledSchema)
-    } catch (error) {
-      console.error("Failed to persist analytics preference:", error)
-      set(baseAnalyticsEnabledAtom, previousEnabled)
+      await sendMessage("setUsageStatisticsConsent", enabled)
+      set(consentValueAtom, enabled)
+    } catch {
+      toastManager.add({
+        type: "error",
+        title: i18n.t("options.preference.userExperience.analytics.saveFailed"),
+      })
+    } finally {
+      set(usageStatisticsBusyAtom, false)
     }
   },
 )
-
-baseAnalyticsEnabledAtom.onMount = (setAtom) => {
-  void storageAdapter
-    .get(ANALYTICS_ENABLED_STORAGE_KEY, DEFAULT_ANALYTICS_ENABLED, analyticsEnabledSchema)
-    .then(setAtom)
-
-  const unwatch = storageAdapter.watch<boolean>(ANALYTICS_ENABLED_STORAGE_KEY, setAtom)
-
-  const handleVisibilityChange = () => {
-    if (document.visibilityState === "visible") {
-      logger.info("baseAnalyticsEnabledAtom onMount handleVisibilityChange when: ", new Date())
-      void storageAdapter
-        .get(ANALYTICS_ENABLED_STORAGE_KEY, DEFAULT_ANALYTICS_ENABLED, analyticsEnabledSchema)
-        .then(setAtom)
-    }
-  }
-  document.addEventListener("visibilitychange", handleVisibilityChange)
-
-  return () => {
-    unwatch()
-    document.removeEventListener("visibilitychange", handleVisibilityChange)
-  }
-}

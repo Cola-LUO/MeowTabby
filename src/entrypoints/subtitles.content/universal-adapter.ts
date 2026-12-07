@@ -30,6 +30,7 @@ import {
 } from "@/utils/subtitles/processor/translator"
 import { downloadSubtitlesAsSrt } from "@/utils/subtitles/srt"
 import { showSubtitlesErrorToast } from "@/utils/subtitles/toast"
+import { recordTranslationUse } from "@/utils/usage-statistics"
 import {
   adPlayingAtom,
   currentTimeMsAtom,
@@ -656,6 +657,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
           if (analyticsConfig) this.translationCoordinator.applyConfig(analyticsConfig)
           this.translationCoordinator.clearFailed()
           this.segmentationPipeline?.clearFailedStarts()
+          if (analyticsContext) void recordTranslationUse()
           this.translationCoordinator.start()
         } else {
           this.subtitlesScheduler?.supplementSubtitles(this.sessionProcessedFragments)
@@ -686,6 +688,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
       if (skipTranslation) {
         this.processPassthroughSubtitles()
       } else {
+        if (analyticsContext) void recordTranslationUse()
         await this.processTranslatedSubtitles()
       }
       if (!this.isCurrentOperation(operationId)) return false

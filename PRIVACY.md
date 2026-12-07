@@ -1,6 +1,6 @@
 # 翻译喵（MeowTabby）隐私政策
 
-**生效日期：2026 年 11 月 3 日**
+**生效日期：2026 年 12 月 7 日**
 
 翻译喵（MeowTabby，下称"本扩展"）是一款基于 GPL-3.0 开源的浏览器翻译扩展（[源代码](https://github.com/Cola-LUO/meowtabby)）。我们深知个人信息对你的重要性，并会按照本政策处理你的数据。使用本扩展即表示你已理解并同意本政策的内容。
 
@@ -32,9 +32,11 @@ PDF 翻译的原文件完全在你的浏览器本地解析与渲染，**原 PDF 
 - 登录成功后生成的 `session_id` 保存在你浏览器的本地存储（`chrome.storage.local`）中，服务端仅存其哈希值，有效期 7 天；
 - 你的 IP 地址用于登录失败锁定等安全防护与限流，不做用户画像。
 
-### 1.5 匿名统计（当前未启用）
+### 1.5 可选的使用统计
 
-本扩展内置 PostHog 匿名统计代码。当前发布的版本**未配置统计服务，该功能处于关闭状态**。若未来版本启用，我们将在此处更新说明，并仅收集匿名的功能使用事件，不包含你的翻译内容。
+Chrome 和 Edge 商店发行版会在你主动同意后，向翻译喵服务器发送安装、卸载和翻译使用事件。我们记录事件类型、接收时间及随机安装标识的哈希值。使用任何翻译服务商都适用，无需登录。统计记录不保存原文、译文、网页地址、账号或原始 IP。和其他网络请求一样，服务器接收请求时会看到连接 IP。
+
+你可在「通用设置 → 使用体验」关闭「发送使用统计」。关闭后扩展会停止发送新事件并移除卸载回传地址，翻译仍可正常使用。
 
 ### 1.6 可选功能
 
@@ -45,6 +47,7 @@ PDF 翻译的原文件完全在你的浏览器本地解析与渲染，**原 PDF 
 - 提供翻译服务与计费扣费；
 - 发送账户相关的邮件（验证码、密码重置）；
 - 保障服务安全（限流、登录保护）；
+- 在你同意后，汇总安装、卸载和翻译使用情况，以改进翻译喵；
 - 处理你提出的问题与数据请求。
 
 我们**不会**出售你的个人信息，**不会**将你的翻译内容用于训练 AI 模型，**不会**将你的数据用于广告投放。
@@ -57,7 +60,6 @@ PDF 翻译的原文件完全在你的浏览器本地解析与渲染，**原 PDF 
 | 邮件发送服务（阿里云 DirectMail） | 注册/找回密码      | 你的邮箱地址、验证邮件               |
 | 你自行配置的 AI 服务商            | 使用自配通道时     | 待翻译文本（浏览器直连，与我们无关） |
 | huggingface.co / hf-mirror.com    | 首次下载识别模型   | 下载请求（含 IP）                    |
-| PostHog                           | 匿名统计启用后     | 匿名使用事件                         |
 
 除上述情形及法律强制要求外，我们不会向任何第三方提供你的数据。
 
@@ -66,6 +68,7 @@ PDF 翻译的原文件完全在你的浏览器本地解析与渲染，**原 PDF 
 - 服务端数据（账户、账目）存储于我们的服务器，传输全程使用 HTTPS 加密；
 - 密码与 `session_id` 均只存哈希值，库里无明文；
 - 扩展配置数据存于你自己的浏览器配置目录中。
+- 使用统计经 HTTPS 发送到翻译喵服务器，后台按天显示汇总。
 
 官网反馈与工单使用注册邮箱识别提交者。我们保存工单正文、回复和邮箱，用于在页面内处理与回复，不发送工单邮件。提交时 Cloudflare Turnstile 会处理验证请求。官网将登录会话保存在浏览器本地；安装扩展后与扩展共享会话。
 
@@ -73,6 +76,7 @@ PDF 翻译的原文件完全在你的浏览器本地解析与渲染，**原 PDF 
 
 - 账户与计费账目在账户存续期间保留；
 - 登录会话 7 天后自动过期；
+- 使用统计明细将在满 90 天后的下一次每日清理中删除；
 - 工单附件上传满 14 天自动删除，工单正文和回复继续保留；
 - 你可以随时要求删除账户及相关数据：通过第 7 节的联系方式向我们提出，我们将在合理期限内处理并回复。
 
@@ -96,7 +100,7 @@ PDF 翻译的原文件完全在你的浏览器本地解析与渲染，**原 PDF 
 
 # MeowTabby Privacy Policy (English)
 
-**Effective date: November 3, 2026**
+**Effective date: December 7, 2026**
 
 MeowTabby ("the extension") is an open-source (GPL-3.0) browser translation extension. This policy explains what data we collect and how we handle it. By using the extension, you agree to this policy.
 
@@ -126,9 +130,11 @@ Timestamps, model used, token usage, and balance changes, for billing and abuse 
 - The `session_id` is stored in your browser's local storage; our server stores only its hash. Sessions expire after 7 days.
 - Your IP address is used for rate limiting and login protection only.
 
-### 1.5 Anonymous Analytics (currently disabled)
+### 1.5 Optional Usage Statistics
 
-The extension contains PostHog analytics code, but the shipped build has **no analytics configured and it is disabled**. If enabled in a future version, this policy will be updated, and only anonymous usage events (never your translation content) would be collected.
+In the Chrome and Edge store releases, if you choose to enable usage statistics, MeowTabby sends install, uninstall, and translation usage events to our servers. We store the event type, the time we received it, and a hash of a random installation ID. This works with any translation provider without signing in. Statistics records exclude original text, translations, page URLs, accounts, and raw IP addresses. As with other network requests, the server sees the connection IP when it receives a request.
+
+You can turn off **Share usage statistics** under **General settings → User experience**. This stops new reports and removes the uninstall reporting URL. Translation remains available.
 
 ### 1.6 Optional Features
 
@@ -136,7 +142,7 @@ The extension contains PostHog analytics code, but the shipped build has **no an
 
 ## 2. How We Use Data
 
-To provide translation and billing services, send account-related emails, keep the service secure, and handle your requests. We do **not** sell your personal information, do **not** use your translation content to train AI models, and do **not** use your data for advertising.
+To provide translation and billing services, send account-related emails, keep the service secure, and handle your requests. When you opt in, we aggregate install, uninstall, and translation usage events to improve MeowTabby. We do **not** sell your personal information, do **not** use your translation content to train AI models, and do **not** use your data for advertising.
 
 ## 3. Third Parties
 
@@ -146,7 +152,6 @@ To provide translation and billing services, send account-related emails, keep t
 | Email delivery (Alibaba DirectMail) | Registration / password reset    | Your email address                           |
 | Providers you configure             | Own-provider channel             | Text to translate (direct from your browser) |
 | huggingface.co / hf-mirror.com      | First model download             | Download request (incl. IP)                  |
-| PostHog                             | Only if analytics is enabled     | Anonymous usage events                       |
 
 We do not disclose your data to any other parties except where required by law.
 
@@ -154,11 +159,13 @@ We do not disclose your data to any other parties except where required by law.
 
 Server data is transmitted over HTTPS; passwords and session IDs are stored only as hashes; extension configuration is stored in your browser profile.
 
+Usage events are sent to MeowTabby's servers over HTTPS and reported as daily totals.
+
 Website feedback and support tickets use your registered email to identify you. We store the ticket, replies and email to respond on the website; no ticket emails are sent. Cloudflare Turnstile processes verification requests at submission. The website stores the login session locally in your browser and shares it with the extension when installed.
 
 ## 5. Retention & Deletion
 
-Accounts and billing records are kept while the account exists; sessions expire after 7 days. You may request deletion of your account and data at any time via the contact below.
+Accounts and billing records are kept while the account exists; sessions expire after 7 days. Usage event records are deleted at the next daily cleanup after they reach 90 days. You may request deletion of your account and data at any time via the contact below.
 
 ## 6. Children
 

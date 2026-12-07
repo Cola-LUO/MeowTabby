@@ -22,6 +22,7 @@ import { PDF_TRANSLATE_SLOT_PARAM } from "@/utils/constants/pdf-translate"
 import { i18n, initI18n } from "@/utils/i18n"
 import { sendMessage } from "@/utils/message"
 import { takePdfSlot } from "@/utils/pdf-slot"
+import { recordTranslationUse } from "@/utils/usage-statistics"
 import { buildPrintRoot, triggerPrint, type ExportPageData } from "./export/print-export"
 import { createTranslateScheduler } from "./modules/translate/scheduler"
 import { applyClusterLayout } from "./modules/viewer/apply-cluster-layout"
@@ -678,6 +679,7 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
     updateAcceptance(st, page.regionsDown, page.blocks, { count: 0, len: 0 })
   }
 
+  let recordedDocumentTranslation = false
   function dispatchReady(update: FlowUpdate): void {
     translationPlans.apply(update)
     paragraphHover.setGroups(update.groups)
@@ -693,6 +695,10 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
     const jobs = translationJobs
     for (const batch of batches) {
       const units = buildTranslationUnits(batch, pageViews)
+      if (!recordedDocumentTranslation && units.length > 0) {
+        recordedDocumentTranslation = true
+        void recordTranslationUse()
+      }
       const direct = new Set(
         batch.flatMap((plan, index) =>
           plan.parts.length === 1 && plan.parts[0]?.paragraph === abstractHeading ? [index] : [],
@@ -718,6 +724,7 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
     if (refreshingPlans.has(plan)) return
     const [unit] = buildTranslationUnits([plan], pageViews)
     if (!unit) return
+    void recordTranslationUse()
     const version = analysisVersion
     const isCurrent = () => version === analysisVersion && translationPlans.isCurrent(plan)
     refreshingPlans.add(plan)
@@ -1065,6 +1072,7 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
       }
       if (current === settingsSnapshot) return
       settingsSnapshot = current
+      recordedDocumentTranslation = false
       replayProcessedPages(true)
       showExportToast("检测到设置变化，正在重新翻译…")
       setTimeout(hideExportToast, 3000)

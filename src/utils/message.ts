@@ -90,6 +90,8 @@ export interface ProtocolMap {
   readAloudSelectionFromContextMenu: (data: { selectionText: string }) => void
   // analytics
   trackFeatureUsedEvent: (data: FeatureUsedEventProperties) => void
+  setUsageStatisticsConsent: (enabled: boolean) => void
+  recordTranslationUse: () => void
   // user guide
   pinStateChanged: (data: { isPinned: boolean }) => void
   getPinState: () => boolean
