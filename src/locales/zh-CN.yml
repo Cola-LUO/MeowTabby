@@ -20,7 +20,7 @@ billing:
     points: 译点（1元=100译点）
     pointsValue: $1 译点
     recharge: 充值
-    rechargeGuide: 请联系管理员为你的账户充值，后续版本将支持自助支付。
+    rechargeGuide: 请联系管理员 luofchn@outlook.com 为你的账户充值，后续版本将支持自助支付。
     notLoggedIn: 未登录
     loginOrRegister: " "
     infoTitle: 账户信息

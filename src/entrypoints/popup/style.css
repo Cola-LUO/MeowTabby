@@ -69,7 +69,7 @@ html.dark::-webkit-scrollbar-thumb:active,
   }
 }
 
-/* B：更通透的暖橙玻璃，滚动内容从底栏后经过。 */
+/* 暖橙色玻璃底栏。 */
 .popup-glass-footer {
   background: linear-gradient(
     105deg,
