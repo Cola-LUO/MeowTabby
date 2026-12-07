@@ -1,6 +1,7 @@
 import type { LangCodeISO6393 } from "@read-frog/definitions"
 import type { FeatureUsageContext } from "@/types/analytics"
 import type { Config } from "@/types/config/config"
+import type { TranslationMode } from "@/types/config/translate"
 import { browser, storage } from "#imports"
 import { ANALYTICS_FEATURE, ANALYTICS_SURFACE } from "@/types/analytics"
 import { createFeatureUsageContext } from "@/utils/analytics"
@@ -33,10 +34,13 @@ function requestManagerToTogglePageTranslation(
   tabId: number,
   enabled: boolean,
   analyticsContext?: FeatureUsageContext,
+  mode?: TranslationMode,
 ) {
-  void sendMessage("askManagerToTogglePageTranslation", { enabled, analyticsContext }, tabId).catch(
-    (error) => logger.warn("Failed to ask page translation manager to toggle", error),
-  )
+  void sendMessage(
+    "askManagerToTogglePageTranslation",
+    { enabled, analyticsContext, ...(mode && { mode }) },
+    tabId,
+  ).catch((error) => logger.warn("Failed to ask page translation manager to toggle", error))
 }
 
 function isIframe(frameId: number | undefined): boolean {
@@ -88,6 +92,22 @@ export function translationMessage() {
     }
     logger.error("Invalid tabId in getEnablePageTranslationFromContentScript", msg)
     return false
+  })
+
+  onMessage("getTopFramePageTranslationMode", async (msg) => {
+    const tabId = msg.sender?.tab?.id
+    if (tabId === undefined) return null
+    return await sendMessage("getPageTranslationMode", undefined, { tabId, frameId: 0 }).catch(
+      () => null,
+    )
+  })
+
+  onMessage("switchPageTranslationMode", async (msg) => {
+    const { mode } = msg.data
+    const tabId = msg.data.tabId ?? msg.sender?.tab?.id
+    if (tabId !== undefined) {
+      await sendMessage("setPageTranslationMode", { mode }, tabId)
+    }
   })
 
   onMessage("ensureIframeHostContentInjected", async (msg) => {
@@ -164,7 +184,7 @@ export function translationMessage() {
   })
 
   onMessage("tryToSetEnablePageTranslationByTabId", async (msg) => {
-    const { tabId, enabled, analyticsContext } = msg.data
+    const { tabId, enabled, analyticsContext, mode } = msg.data
     if (!enabled) {
       // Record the user's refusal before asking the manager to stop, so a
       // concurrent tab-activation re-detection cannot re-enable in between.
@@ -175,7 +195,7 @@ export function translationMessage() {
       await setPageTranslationEnabled(tabId, false, tabUrl, true)
       notifyPageTranslationStateChanged(tabId, false)
     }
-    requestManagerToTogglePageTranslation(tabId, enabled, analyticsContext)
+    requestManagerToTogglePageTranslation(tabId, enabled, analyticsContext, mode)
   })
 
   onMessage("tryToSetEnablePageTranslationOnContentScript", async (msg) => {

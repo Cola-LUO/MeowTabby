@@ -4,6 +4,8 @@ import { HotkeyManager } from "@tanstack/hotkeys"
 import { toastManager } from "@/components/ui/base-ui/toast"
 import { getLocalConfig, setLocalConfig } from "@/utils/config/storage"
 import { i18n } from "@/utils/i18n"
+import { logger } from "@/utils/logger"
+import { sendMessage } from "@/utils/message"
 import {
   isPageTranslationShortcutEmpty,
   isValidConfiguredPageTranslationShortcut,
@@ -15,7 +17,7 @@ const NEXT_MODE: Record<TranslationMode, TranslationMode> = {
   translationOnly: "bilingual",
 }
 
-export async function bindTranslationModeShortcutKey() {
+export async function bindTranslationModeShortcutKey(getActiveMode: () => TranslationMode | null) {
   const config = await getLocalConfig()
   if (!config || isPageTranslationShortcutEmpty(config.pageTranslation.modeShortcut)) {
     return () => {}
@@ -32,7 +34,8 @@ export async function bindTranslationModeShortcutKey() {
       const currentConfig = await getLocalConfig()
       if (!currentConfig) return
 
-      const currentMode = currentConfig.pageTranslation.mode
+      const activeMode = getActiveMode()
+      const currentMode = activeMode ?? currentConfig.pageTranslation.mode
       const nextMode = NEXT_MODE[currentMode]
 
       // Entering translationOnly is blocked while the page-translate provider
@@ -53,6 +56,12 @@ export async function bindTranslationModeShortcutKey() {
           mode: nextMode,
         },
       })
+
+      if (activeMode) {
+        void sendMessage("switchPageTranslationMode", { mode: nextMode }).catch((error) =>
+          logger.warn("Failed to switch page translation mode", error),
+        )
+      }
 
       const modeName = i18n.t(`options.translation.preference.translationMode.mode.${nextMode}`)
       toastManager.add({

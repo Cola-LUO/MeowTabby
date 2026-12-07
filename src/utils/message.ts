@@ -6,7 +6,7 @@ import type {
 } from "@/types/background-generate-text"
 import type { HostedAiTextStreamRoute } from "@/types/background-stream"
 import type { Config } from "@/types/config/config"
-import type { TranslationTextFormat } from "@/types/config/translate"
+import type { TranslationMode, TranslationTextFormat } from "@/types/config/translate"
 import type {
   EdgeTTSHealthStatus,
   EdgeTTSSynthesizeRequest,
@@ -47,9 +47,14 @@ export interface ProtocolMap {
   // translation state
   getEnablePageTranslationByTabId: (data: { tabId: number }) => boolean | undefined
   getEnablePageTranslationFromContentScript: () => Promise<boolean>
+  getPageTranslationMode: () => TranslationMode | null
+  getTopFramePageTranslationMode: () => TranslationMode | null
+  setPageTranslationMode: (data: { mode: TranslationMode }) => void
+  switchPageTranslationMode: (data: { tabId?: number; mode: TranslationMode }) => void
   tryToSetEnablePageTranslationByTabId: (data: {
     tabId: number
     enabled: boolean
+    mode?: TranslationMode
     analyticsContext?: FeatureUsageContext
   }) => void
   tryToSetEnablePageTranslationOnContentScript: (data: {
@@ -74,6 +79,7 @@ export interface ProtocolMap {
   // ask host to start page translation
   askManagerToTogglePageTranslation: (data: {
     enabled: boolean
+    mode?: TranslationMode
     analyticsContext?: FeatureUsageContext
   }) => void
   openSelectionTranslationFromContextMenu: (data: { selectionText: string }) => void

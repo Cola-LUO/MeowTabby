@@ -5,10 +5,13 @@ import { Kbd, KbdGroup } from "@/components/ui/base-ui/kbd"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/base-ui/tooltip"
 import { configAtom, configFieldsAtomMap } from "@/utils/atoms/config"
 import { i18n } from "@/utils/i18n"
+import { logger } from "@/utils/logger"
+import { sendMessage } from "@/utils/message"
 import { formatHotkeyParts } from "@/utils/os"
 import { isPageTranslationShortcutEmpty } from "@/utils/page-translation-shortcut"
 import { canEnterTranslationOnlyMode } from "@/utils/providers/translation-only-gate"
 import { cn } from "@/utils/styles/utils"
+import { activePageTranslationModeAtom, isPageTranslatedAtom } from "../atoms/auto-translate"
 
 function TranslationOnlyIcon({ className }: { className?: string }) {
   return (
@@ -55,10 +58,12 @@ const MODE_TOOLTIP_KEY = {
   },
 } as const
 
-export default function TranslationModeSelector() {
+export default function TranslationModeSelector({ tabId }: { tabId?: number }) {
   const [translateConfig, setTranslateConfig] = useAtom(configFieldsAtomMap.pageTranslation)
+  const [activeMode, setActiveMode] = useAtom(activePageTranslationModeAtom)
+  const isPageTranslated = useAtomValue(isPageTranslatedAtom)
   const config = useAtomValue(configAtom)
-  const currentMode = translateConfig.mode
+  const currentMode = (isPageTranslated && activeMode) || translateConfig.mode
   const nextMode: TranslationModeType =
     currentMode === "bilingual" ? "translationOnly" : "bilingual"
   const tooltipKey = MODE_TOOLTIP_KEY[currentMode]
@@ -76,7 +81,15 @@ export default function TranslationModeSelector() {
   const handleSelectMode = (targetMode: TranslationModeType) => {
     if (targetMode === currentMode) return
     if (targetMode === "translationOnly" && translationOnlyBlocked) return
-    void setTranslateConfig({ mode: targetMode })
+    void setTranslateConfig({ mode: targetMode }).catch((error) =>
+      logger.warn("Failed to save page translation mode", error),
+    )
+    if (isPageTranslated && tabId !== undefined) {
+      setActiveMode(targetMode)
+      void sendMessage("switchPageTranslationMode", { tabId, mode: targetMode }).catch((error) =>
+        logger.warn("Failed to switch page translation mode", error),
+      )
+    }
   }
 
   return (

@@ -1,5 +1,6 @@
 import type { FeatureUsageContext } from "@/types/analytics"
 import type { Config } from "@/types/config/config"
+import type { TranslationMode } from "@/types/config/translate"
 import debounce from "debounce"
 import { toastManager } from "@/components/ui/base-ui/toast"
 import { ANALYTICS_FEATURE, ANALYTICS_SURFACE } from "@/types/analytics"
@@ -62,6 +63,7 @@ import {
   resolvePageTranslationProvider,
   resolvePageTranslationProviderOrNull,
 } from "@/utils/providers/provider-ref"
+import { canEnterTranslationOnlyMode } from "@/utils/providers/translation-only-gate"
 import { removeReactShadowHost } from "@/utils/react-shadow-host/create-shadow-host"
 import { isTranslationCancelledError } from "@/utils/request/cancellation"
 import { createWorkPacer } from "@/utils/scheduler"
@@ -238,6 +240,8 @@ export class PageTranslationManager implements IPageTranslationManager {
   private isPageTranslating: boolean = false
   /** Non-null while a start() is between its guard and activation; see start(). */
   private pendingStart: symbol | null = null
+  private requestedMode: TranslationMode | undefined
+  private activeMode: TranslationMode | null = null
   private intersectionObserver: IntersectionObserver | null = null
   /**
    * Gates box-less units on the boxes they render through (see observeUnit).
@@ -283,7 +287,15 @@ export class PageTranslationManager implements IPageTranslationManager {
     return this.isPageTranslating
   }
 
-  async start(analyticsContext?: FeatureUsageContext): Promise<void> {
+  get mode(): TranslationMode | null {
+    return this.activeMode
+  }
+
+  get isStarting(): boolean {
+    return this.pendingStart !== null
+  }
+
+  async start(analyticsContext?: FeatureUsageContext, mode?: TranslationMode): Promise<void> {
     if (this.isPageTranslating) {
       console.warn("PageTranslationManager is already active")
       return
@@ -299,11 +311,13 @@ export class PageTranslationManager implements IPageTranslationManager {
     // walk. stop() clears the slot to cancel a still-pending start.
     const startToken = Symbol("page-translation-start")
     this.pendingStart = startToken
+    this.requestedMode = mode
     try {
       await this.runStart(startToken, analyticsContext)
     } finally {
       if (this.pendingStart === startToken) {
         this.pendingStart = null
+        this.requestedMode = undefined
       }
     }
   }
@@ -387,6 +401,9 @@ export class PageTranslationManager implements IPageTranslationManager {
 
       beginPageTranslationSession()
       setPageTranslationSessionProviderRef(availability.providerRef)
+      const mode = this.requestedMode ?? config.pageTranslation.mode
+      this.activeMode =
+        mode === "translationOnly" && !canEnterTranslationOnlyMode(config) ? "bilingual" : mode
 
       try {
         await sendMessage("setAndNotifyPageTranslationStateChangedByManager", {
@@ -426,51 +443,7 @@ export class PageTranslationManager implements IPageTranslationManager {
       }
       this.startDocumentTitleTracking()
 
-      // Listen to existing elements when they enter the viewport
-      const walkId = getRandomUUID()
-      this.walkId = walkId
-      this.intersectionObserver = new IntersectionObserver((entries, observer) => {
-        const targets: HTMLElement[] = []
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue
-          observer.unobserve(entry.target)
-          if (isHTMLElement(entry.target) && !entry.target.closest(`.${CONTENT_WRAPPER_CLASS}`)) {
-            targets.push(entry.target)
-          }
-        }
-        this.translateIntersectedUnits(targets, walkId)
-      }, this.intersectionOptions)
-
-      // Observe mutations BEFORE the chunked walk: page JS runs between walk
-      // slices, and records emitted meanwhile must not be lost. The walk only
-      // writes data-read-frog-* attributes, which this observer's
-      // attributeFilter never reports, so this creates no feedback loop.
-      //
-      // Root the observer at documentElement, NOT body: routers like Turbo
-      // Drive replace the body NODE itself on every visit, and an observer
-      // bound to the old body goes permanently blind — the soft URL-change
-      // path (refreshSiteRuleCSS) intentionally never re-attaches observers.
-      // On documentElement the swap itself surfaces as a childList record
-      // with addedNodes=[newBody], which walks the new body like any other
-      // inserted subtree.
-      this.observeMutations(document.documentElement)
-
-      // Label existing elements in time-sliced chunks (walkability caching is
-      // handled by the walk's onBlockedElement callback). Start at
-      // documentElement so pre-existing reader roots mounted beside body are
-      // included as well as ordinary body content.
-      const initialWalk = this.observeTopLevelParagraphs(document.documentElement, config, {
-        chunked: true,
-      })
-      this.initialWalkDone = initialWalk
-      try {
-        await initialWalk
-      } finally {
-        // A newer start() may already have installed a newer walk's promise.
-        if (this.initialWalkDone === initialWalk) {
-          this.initialWalkDone = null
-        }
-      }
+      await this.startPageWalk(config)
 
       if (trackedContext) {
         void trackFeatureUsed({
@@ -493,6 +466,70 @@ export class PageTranslationManager implements IPageTranslationManager {
 
   stop(options?: { userInitiated?: boolean }): void {
     this.stopInternal({ notify: true, userInitiated: options?.userInitiated })
+  }
+
+  async setMode(mode: TranslationMode): Promise<void> {
+    if (!this.isActive) {
+      if (this.isStarting) this.requestedMode = mode
+      return
+    }
+    this.requestedMode = mode
+    if (mode === this.activeMode) return
+
+    const sessionVersion = this.translationSessionVersion
+    const config = await getLocalConfig()
+    if (
+      !config ||
+      this.translationSessionVersion !== sessionVersion ||
+      this.requestedMode !== mode
+    ) {
+      return
+    }
+    if (mode === this.activeMode) return
+    if (mode === "translationOnly" && !canEnterTranslationOnlyMode(config)) return
+
+    this.activeMode = mode
+    // Startup reads the latest mode when it creates its first walk.
+    if (!this.walkId) return
+    this.resetPageWalk()
+    removeAllTranslatedWrapperNodes()
+    await this.startPageWalk(config)
+  }
+
+  private withActiveMode(config: Config): Config {
+    const mode = this.activeMode
+    if (!mode || mode === config.pageTranslation.mode) return config
+    return { ...config, pageTranslation: { ...config.pageTranslation, mode } }
+  }
+
+  private async startPageWalk(config: Config): Promise<void> {
+    const walkId = getRandomUUID()
+    this.walkId = walkId
+    this.intersectionObserver = new IntersectionObserver((entries, observer) => {
+      if (this.walkId !== walkId) return
+      const targets: HTMLElement[] = []
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue
+        observer.unobserve(entry.target)
+        if (isHTMLElement(entry.target) && !entry.target.closest(`.${CONTENT_WRAPPER_CLASS}`)) {
+          targets.push(entry.target)
+        }
+      }
+      this.translateIntersectedUnits(targets, walkId)
+    }, this.intersectionOptions)
+
+    // Observe before the sliced walk so we catch changes between slices.
+    // The document root also survives routers that replace the body.
+    this.observeMutations(document.documentElement)
+    const initialWalk = this.observeTopLevelParagraphs(document.documentElement, config, {
+      chunked: true,
+    })
+    this.initialWalkDone = initialWalk
+    try {
+      await initialWalk
+    } finally {
+      if (this.initialWalkDone === initialWalk) this.initialWalkDone = null
+    }
   }
 
   async refreshSiteRuleCSS(): Promise<void> {
@@ -528,6 +565,7 @@ export class PageTranslationManager implements IPageTranslationManager {
     // is not active yet, so the guard below would no-op this stop and the
     // pending start would activate translation after the user cancelled.
     this.pendingStart = null
+    this.requestedMode = undefined
 
     if (!this.isPageTranslating) {
       console.warn("PageTranslationManager is already inactive")
@@ -554,8 +592,19 @@ export class PageTranslationManager implements IPageTranslationManager {
     }
 
     this.isPageTranslating = false
+    this.activeMode = null
     this.translationSessionVersion += 1
+    this.stopDocumentTitleTracking()
+    this.resetPageWalk()
+
+    removeSiteRuleCSS(document)
+    removeAllTranslatedWrapperNodes()
+    cleanupNodeSiteRuleCSSIfUnused(document)
+  }
+
+  private resetPageWalk(): void {
     this.walkId = null
+    this.initialWalkDone = null
     this.walkBlockedElementsCache = new WeakSet()
     this.refreshingTranslatedSources = new WeakSet()
     this.translatedSourceMutationVersions = new WeakMap()
@@ -563,7 +612,6 @@ export class PageTranslationManager implements IPageTranslationManager {
     this.pendingRetranslateRetries.clear()
     this.retranslateRetries = new WeakMap()
     this.retranslationBudgets = new WeakMap()
-    this.stopDocumentTitleTracking()
 
     if (this.intersectionObserver) {
       this.intersectionObserver.disconnect()
@@ -577,10 +625,6 @@ export class PageTranslationManager implements IPageTranslationManager {
     this.mutationObservers.forEach((observer) => observer.disconnect())
     this.mutationObservers = []
     this.observedMutationRoots = new WeakSet()
-
-    removeSiteRuleCSS(document)
-    removeAllTranslatedWrapperNodes()
-    cleanupNodeSiteRuleCSSIfUnused(document)
   }
 
   registerPageTranslationTriggers(): () => void {
@@ -777,12 +821,13 @@ export class PageTranslationManager implements IPageTranslationManager {
     const walkId = this.walkId
     if (!walkId || !observer) return
 
-    const config = existingConfig ?? (await getLocalConfig())
-    if (!config) {
+    const storedConfig = existingConfig ?? (await getLocalConfig())
+    if (!storedConfig) {
       logger.error("Global config is not initialized")
       return
     }
     if (this.walkId !== walkId) return
+    const config = this.withActiveMode(storedConfig)
 
     // Skip if container has an ancestor that should not be walked into
     if (hasNoWalkAncestor(container, config)) return
@@ -925,6 +970,7 @@ export class PageTranslationManager implements IPageTranslationManager {
 
   private getBoxlessUnitObserver(walkId: string): IntersectionObserver {
     this.boxlessUnitObserver ??= new IntersectionObserver((entries, observer) => {
+      if (this.walkId !== walkId) return
       const units: HTMLElement[] = []
       for (const entry of entries) {
         if (!entry.isIntersecting) continue
@@ -1005,8 +1051,9 @@ export class PageTranslationManager implements IPageTranslationManager {
       // cancels mid-flight (#1881).
       const pacer = createWorkPacer()
       const isWalkCurrent = () => this.walkId === walkId
+      const config = this.withActiveMode(currentConfig)
       for (const unit of units) {
-        void translateWalkedElement(unit, walkId, currentConfig, false, pacer, isWalkCurrent)
+        void translateWalkedElement(unit, walkId, config, false, pacer, isWalkCurrent)
       }
     })()
   }
@@ -1187,7 +1234,8 @@ export class PageTranslationManager implements IPageTranslationManager {
   }
 
   private async handleMutationRecords(records: MutationRecord[]): Promise<void> {
-    const sessionVersion = this.translationSessionVersion
+    const walkId = this.walkId
+    if (!walkId) return
     const hostRecords: MutationRecord[] = []
     for (const record of records) {
       if (record.type === "childList") {
@@ -1203,7 +1251,7 @@ export class PageTranslationManager implements IPageTranslationManager {
     // detached-artifact cleanup above already ran promptly.
     if (this.initialWalkDone) {
       await this.initialWalkDone
-      if (!this.isPageTranslating || this.translationSessionVersion !== sessionVersion) return
+      if (this.walkId !== walkId) return
     }
 
     const staleTranslatedSources = new Set<HTMLElement>()
@@ -1223,13 +1271,14 @@ export class PageTranslationManager implements IPageTranslationManager {
     const needsTraversalHandling = hostRecords.some((record) => record.type !== "characterData")
     if (staleTranslatedSources.size === 0 && !needsTraversalHandling) return
 
-    const config = await getLocalConfig()
-    if (!config) {
+    const storedConfig = await getLocalConfig()
+    if (!storedConfig) {
       logger.error("Global config is not initialized")
       return
     }
-    if (!this.isPageTranslating || this.translationSessionVersion !== sessionVersion) return
+    if (this.walkId !== walkId) return
 
+    const config = this.withActiveMode(storedConfig)
     for (const rec of hostRecords) {
       if (rec.type === "childList") {
         this.unobserveRemovedGates(rec)
@@ -1250,7 +1299,7 @@ export class PageTranslationManager implements IPageTranslationManager {
 
     await Promise.all(
       [...staleTranslatedSources].map((source) =>
-        this.retranslateChangedSource(source, config, sessionVersion),
+        this.retranslateChangedSource(source, config, walkId),
       ),
     )
   }
@@ -1258,18 +1307,12 @@ export class PageTranslationManager implements IPageTranslationManager {
   private async retranslateChangedSource(
     source: HTMLElement,
     config: Config,
-    sessionVersion: number,
+    walkId: string,
   ): Promise<void> {
-    const walkId = this.walkId
+    const isWalkCurrent = () => this.walkId === walkId
     const refreshingSources = this.refreshingTranslatedSources
     const mutationVersions = this.translatedSourceMutationVersions
-    if (
-      !this.isPageTranslating ||
-      this.translationSessionVersion !== sessionVersion ||
-      !walkId ||
-      !source.isConnected ||
-      refreshingSources.has(source)
-    ) {
+    if (!isWalkCurrent() || !source.isConnected || refreshingSources.has(source)) {
       return
     }
 
@@ -1280,7 +1323,7 @@ export class PageTranslationManager implements IPageTranslationManager {
       do {
         if (!this.consumeRetranslationBudget(source)) {
           // Budget exhausted: converge later instead of looping now (#1831).
-          this.scheduleRetranslateRetry(source, sessionVersion)
+          this.scheduleRetranslateRetry(source, walkId)
           return
         }
         passes += 1
@@ -1291,28 +1334,32 @@ export class PageTranslationManager implements IPageTranslationManager {
           // provider sees current host text, then re-swaps. Keyed on the MODE,
           // not on anchor-state presence — a scheduled retry must never insert
           // bilingual wrappers into a translationOnly session.
-          await translateNodes([source], walkId, false, config)
+          await translateNodes([source], walkId, false, config, false, false, isWalkCurrent)
         } else {
           walkAndLabelElement(source, walkId, config)
-          await translateNodesBilingualMode([source], walkId, config)
+          await translateNodesBilingualMode(
+            [source],
+            walkId,
+            config,
+            false,
+            false,
+            false,
+            isWalkCurrent,
+          )
         }
       } while (
-        this.isPageTranslating &&
-        this.translationSessionVersion === sessionVersion &&
-        this.walkId === walkId &&
+        isWalkCurrent() &&
         source.isConnected &&
         (mutationVersions.get(source) ?? 0) !== handledVersion &&
         passes < PageTranslationManager.MAX_REFRESH_PASSES
       )
       if (
-        this.isPageTranslating &&
-        this.translationSessionVersion === sessionVersion &&
-        this.walkId === walkId &&
+        isWalkCurrent() &&
         source.isConnected &&
         (mutationVersions.get(source) ?? 0) !== handledVersion
       ) {
         // Still dirty after the pass cap — defer the follow-up.
-        this.scheduleRetranslateRetry(source, sessionVersion)
+        this.scheduleRetranslateRetry(source, walkId)
       }
     } finally {
       refreshingSources.delete(source)
@@ -1334,12 +1381,12 @@ export class PageTranslationManager implements IPageTranslationManager {
     return true
   }
 
-  private scheduleRetranslateRetry(source: HTMLElement, sessionVersion: number): void {
+  private scheduleRetranslateRetry(source: HTMLElement, walkId: string): void {
     let retry = this.retranslateRetries.get(source)
     if (!retry) {
       const debounced = debounce(() => {
         this.pendingRetranslateRetries.delete(debounced)
-        void this.runScheduledRetranslate(source, sessionVersion)
+        void this.runScheduledRetranslate(source, walkId)
       }, PageTranslationManager.RETRANSLATE_RETRY_DEBOUNCE_MS) as unknown as DebouncedRetry
       retry = debounced
       this.retranslateRetries.set(source, retry)
@@ -1348,17 +1395,14 @@ export class PageTranslationManager implements IPageTranslationManager {
     retry()
   }
 
-  private async runScheduledRetranslate(
-    source: HTMLElement,
-    sessionVersion: number,
-  ): Promise<void> {
-    if (!this.isPageTranslating || this.translationSessionVersion !== sessionVersion) return
+  private async runScheduledRetranslate(source: HTMLElement, walkId: string): Promise<void> {
+    if (this.walkId !== walkId) return
     // No pending mutation version means the source converged in the meantime.
     if (this.translatedSourceMutationVersions.get(source) === undefined) return
-    const config = await getLocalConfig()
-    if (!config) return
-    if (!this.isPageTranslating || this.translationSessionVersion !== sessionVersion) return
-    await this.retranslateChangedSource(source, config, sessionVersion)
+    const storedConfig = await getLocalConfig()
+    if (!storedConfig) return
+    if (this.walkId !== walkId) return
+    await this.retranslateChangedSource(source, this.withActiveMode(storedConfig), walkId)
   }
 
   private isWalkabilityAttributeMutation(record: MutationRecord): boolean {

@@ -18,7 +18,7 @@ import { TranslationHubButton } from "./components/translation-hub-button"
 import TranslationModeSelector from "./components/translation-mode-selector"
 import { usePopupConstrainedHeight } from "./use-popup-constrained-height"
 
-function App() {
+function App({ tabId }: { tabId?: number }) {
   const contentRef = useRef<HTMLDivElement>(null)
   const footerRef = useRef<HTMLDivElement>(null)
   const constrainedHeight = usePopupConstrainedHeight(contentRef, footerRef)
@@ -51,8 +51,8 @@ function App() {
           <ProvidersField />
           <TranslatePromptSelector />
           <div className="flex w-full items-center gap-2">
-            <TranslationModeSelector />
-            <TranslateButton className="min-w-0 flex-1" />
+            <TranslationModeSelector tabId={tabId} />
+            <TranslateButton tabId={tabId} className="min-w-0 flex-1" />
           </div>
           <SiteControlToggle />
           <AlwaysTranslate />

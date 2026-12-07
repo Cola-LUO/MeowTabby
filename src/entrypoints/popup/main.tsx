@@ -1,6 +1,7 @@
 import "@/utils/zod-config"
 import type { Config } from "@/types/config/config"
 import type { ThemeMode } from "@/types/config/theme"
+import type { TranslationMode } from "@/types/config/translate"
 import { QueryClientProvider } from "@tanstack/react-query"
 import { Provider as JotaiProvider } from "jotai"
 import { useHydrateAtoms } from "jotai/utils"
@@ -22,6 +23,7 @@ import { queryClient } from "@/utils/tanstack-query"
 import { getLocalThemeMode } from "@/utils/theme"
 import App from "./app"
 import {
+  activePageTranslationModeAtom,
   getIsInPatterns,
   isCurrentSiteInPatternsAtom,
   isPageTranslatedAtom,
@@ -44,6 +46,7 @@ function HydrateAtoms({
   initialValues: [
     [typeof configAtom, Config],
     [typeof isPageTranslatedAtom, boolean],
+    [typeof activePageTranslationModeAtom, TranslationMode | null],
     [typeof isCurrentSiteInPatternsAtom, boolean],
     [typeof isIgnoreTabAtom, boolean],
     [typeof isCurrentSiteInWhitelistAtom, boolean],
@@ -81,6 +84,12 @@ async function initApp() {
         tabId,
       })) ?? false
   }
+  const activeMode =
+    isPageTranslated && tabId !== undefined
+      ? await sendMessage("getPageTranslationMode", undefined, { tabId, frameId: 0 }).catch(
+          () => null,
+        )
+      : null
 
   const isInPatterns = tabId ? await getIsInPatterns(config.pageTranslation) : false
 
@@ -102,6 +111,7 @@ async function initApp() {
             initialValues={[
               [configAtom, config],
               [isPageTranslatedAtom, isPageTranslated],
+              [activePageTranslationModeAtom, activeMode],
               [isCurrentSiteInPatternsAtom, isInPatterns],
               [isIgnoreTabAtom, isIgnoreTab],
               [isCurrentSiteInWhitelistAtom, isInWhitelist],
@@ -114,7 +124,7 @@ async function initApp() {
                 <LocaleBoundary>
                   <ToastProvider>
                     <RecoveryBoundary>
-                      <App />
+                      <App tabId={tabId} />
                     </RecoveryBoundary>
                   </ToastProvider>
                 </LocaleBoundary>

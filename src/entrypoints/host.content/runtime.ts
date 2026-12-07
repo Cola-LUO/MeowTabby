@@ -39,9 +39,23 @@ export async function bootstrapHostContent(
 
   const cleanupTranslationShortcut = await bindTranslationShortcutKey(manager)
 
-  const cleanupTranslationModeShortcut = await bindTranslationModeShortcutKey()
+  const cleanupTranslationModeShortcut = await bindTranslationModeShortcutKey(() => manager.mode)
 
   const cleanupTranslationHubShortcut = await bindTranslationHubShortcutKey()
+
+  const cleanupModeQuery = onMessage("getPageTranslationMode", () => manager.mode)
+  const cleanupModeChange = onMessage("setPageTranslationMode", ({ data }) =>
+    manager.setMode(data.mode),
+  )
+
+  const startFrameTranslation = async () => {
+    const mode = await sendMessage("getTopFramePageTranslationMode", undefined).catch(() => null)
+    if (
+      await sendMessage("getEnablePageTranslationFromContentScript", undefined).catch(() => false)
+    ) {
+      void manager.start(undefined, mode ?? undefined)
+    }
+  }
 
   const detectAndReportPageLanguage = async (url: string) => {
     const { detectedCodeOrUnd } = await detectPageLanguageLightweight()
@@ -57,7 +71,8 @@ export async function bootstrapHostContent(
     logger.error("Failed to check translation state:", error)
   }
   if (translationEnabled) {
-    void manager.start()
+    if (window === window.top) void manager.start()
+    else void startFrameTranslation()
   }
 
   const handleUrlChange = async (from: string, to: string) => {
@@ -90,11 +105,11 @@ export async function bootstrapHostContent(
 
   // Listen for translation state changes from background
   const cleanupTranslationStateListener = onMessage("askManagerToTogglePageTranslation", (msg) => {
-    const { enabled, analyticsContext } = msg.data
-    if (enabled === manager.isActive) return
+    const { enabled, analyticsContext, mode } = msg.data
     if (enabled) {
-      void manager.start(window === window.top ? analyticsContext : undefined)
-    } else {
+      if (manager.isActive || manager.isStarting) return
+      void manager.start(window === window.top ? analyticsContext : undefined, mode)
+    } else if (manager.isActive || manager.isStarting) {
       // Invariant: every sender of askManagerToTogglePageTranslation with
       // enabled=false is a user surface (popup button, floating button,
       // context menu) — the auto-translation path only ever sends
@@ -108,10 +123,9 @@ export async function bootstrapHostContent(
       ? () => {}
       : onMessage("notifyTranslationStateChanged", (msg) => {
           const { enabled } = msg.data
-          if (enabled === manager.isActive) return
           if (enabled) {
-            void manager.start()
-          } else {
+            if (!manager.isActive && !manager.isStarting) void startFrameTranslation()
+          } else if (manager.isActive || manager.isStarting) {
             manager.stop()
           }
         })
@@ -132,6 +146,8 @@ export async function bootstrapHostContent(
     cleanupTranslationModeShortcut()
     cleanupTranslationHubShortcut()
     cleanupTranslationStateListener()
+    cleanupModeQuery()
+    cleanupModeChange()
     cleanupFrameTranslationStateListener()
     cleanupDetectedLanguageRefreshListener()
     window.removeEventListener("extension:URLChange", handleExtensionUrlChange)

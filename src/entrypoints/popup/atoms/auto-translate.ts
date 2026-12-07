@@ -1,4 +1,5 @@
 import type { Config } from "@/types/config/config"
+import type { TranslationMode } from "@/types/config/translate"
 import { atom } from "jotai"
 import { configFieldsAtomMap } from "@/utils/atoms/config"
 import { matchDomainPattern } from "@/utils/url"
@@ -61,3 +62,4 @@ export const toggleCurrentSiteAtom = atom(null, async (get, set, checked: boolea
 })
 
 export const isPageTranslatedAtom = atom<boolean>(false)
+export const activePageTranslationModeAtom = atom<TranslationMode | null>(null)

@@ -94,7 +94,17 @@ export async function translateWalkedElement(
     const isFlexParent = computedStyle.display.includes("flex")
 
     if (!hasBlockNodeChild) {
-      promises.push(translateNodes([element], walkId, toggle, config, false, forceRetranslation))
+      promises.push(
+        translateNodes(
+          [element],
+          walkId,
+          toggle,
+          config,
+          false,
+          forceRetranslation,
+          shouldContinue,
+        ),
+      )
     } else {
       // prevent children change during iteration
       const children = [...element.childNodes]
@@ -113,6 +123,7 @@ export async function translateWalkedElement(
               config,
               !isFlexParent && hasBlockLayoutChild,
               forceRetranslation,
+              shouldContinue,
             ),
           )
           consecutiveInlineNodes = []
@@ -141,6 +152,7 @@ export async function translateWalkedElement(
             config,
             !isFlexParent && hasBlockLayoutChild,
             forceRetranslation,
+            shouldContinue,
           ),
         )
       }

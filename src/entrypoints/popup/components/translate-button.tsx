@@ -1,5 +1,4 @@
-import { useAtom, useAtomValue } from "jotai"
-import { browser } from "#imports"
+import { useAtom, useAtomValue, useSetAtom } from "jotai"
 import { Button } from "@/components/ui/base-ui/button"
 import { Kbd, KbdGroup } from "@/components/ui/base-ui/kbd"
 import { ANALYTICS_FEATURE, ANALYTICS_SURFACE } from "@/types/analytics"
@@ -10,36 +9,39 @@ import { sendMessage } from "@/utils/message"
 import { formatHotkeyParts } from "@/utils/os.ts"
 import { isPageTranslationShortcutEmpty } from "@/utils/page-translation-shortcut"
 import { cn } from "@/utils/styles/utils"
-import { isPageTranslatedAtom } from "../atoms/auto-translate"
+import { activePageTranslationModeAtom, isPageTranslatedAtom } from "../atoms/auto-translate"
 import { isIgnoreTabAtom } from "../atoms/ignore"
 import { isCurrentSiteInBlacklistAtom, isCurrentSiteInWhitelistAtom } from "../atoms/site-control"
 
-export default function TranslateButton({ className }: { className?: string }) {
+export default function TranslateButton({
+  tabId,
+  className,
+}: {
+  tabId?: number
+  className?: string
+}) {
   const [isPageTranslated, setIsPageTranslated] = useAtom(isPageTranslatedAtom)
+  const setActiveMode = useSetAtom(activePageTranslationModeAtom)
   const isIgnoreTab = useAtomValue(isIgnoreTabAtom)
   const translateConfig = useAtomValue(configFieldsAtomMap.pageTranslation)
   const { mode } = useAtomValue(configFieldsAtomMap.siteControl)
   const isCurrentSiteInWhitelist = useAtomValue(isCurrentSiteInWhitelistAtom)
   const isCurrentSiteInBlacklist = useAtomValue(isCurrentSiteInBlacklistAtom)
 
-  const toggleTranslation = async () => {
-    const [currentTab] = await browser.tabs.query({
-      active: true,
-      currentWindow: true,
+  const toggleTranslation = () => {
+    if (tabId === undefined) return
+    const nextEnabled = !isPageTranslated
+    void sendMessage("tryToSetEnablePageTranslationByTabId", {
+      tabId,
+      enabled: nextEnabled,
+      ...(nextEnabled && { mode: translateConfig.mode }),
+      analyticsContext: nextEnabled
+        ? createFeatureUsageContext(ANALYTICS_FEATURE.PAGE_TRANSLATION, ANALYTICS_SURFACE.POPUP)
+        : undefined,
     })
 
-    if (currentTab!.id) {
-      const nextEnabled = !isPageTranslated
-      void sendMessage("tryToSetEnablePageTranslationByTabId", {
-        tabId: currentTab!.id,
-        enabled: nextEnabled,
-        analyticsContext: nextEnabled
-          ? createFeatureUsageContext(ANALYTICS_FEATURE.PAGE_TRANSLATION, ANALYTICS_SURFACE.POPUP)
-          : undefined,
-      })
-
-      setIsPageTranslated((prev) => !prev)
-    }
+    setActiveMode(nextEnabled ? translateConfig.mode : null)
+    setIsPageTranslated(nextEnabled)
   }
 
   const isSiteBlocked = mode === "whitelist" ? !isCurrentSiteInWhitelist : isCurrentSiteInBlacklist

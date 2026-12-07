@@ -82,6 +82,7 @@ import {
   isBilingualTranslationStateCurrent,
   isBilingualWrapperContentTampered,
   isVirtualParagraphGroupCurrent,
+  lockTranslatingNodes,
   markExtensionDrivenNodeRemoval,
   markVirtualParagraphGroupInserted,
   MAX_WRAPPER_TAMPER_REPAIRS,
@@ -90,7 +91,7 @@ import {
   registerVirtualParagraphGroup,
   registerVirtualParagraphWrapper,
   resetWrapperTamperRepairs,
-  translatingNodes,
+  unlockTranslatingNodes,
   unregisterBilingualTranslationState,
   type BilingualTranslationState,
   type VirtualParagraphGroup,
@@ -365,10 +366,19 @@ export async function translateNodes(
   config: Config,
   forceBlockTranslation: boolean = false,
   forceRetranslation: boolean = false,
+  isWalkCurrent: () => boolean = () => true,
 ): Promise<void> {
+  if (!isWalkCurrent()) return
   const translationMode = config.pageTranslation.mode
   if (translationMode === "translationOnly") {
-    await translateNodeTranslationOnlyMode(nodes, walkId, config, toggle, forceRetranslation)
+    await translateNodeTranslationOnlyMode(
+      nodes,
+      walkId,
+      config,
+      toggle,
+      forceRetranslation,
+      isWalkCurrent,
+    )
   } else if (translationMode === "bilingual") {
     await translateNodesBilingualMode(
       nodes,
@@ -377,6 +387,7 @@ export async function translateNodes(
       toggle,
       forceBlockTranslation,
       forceRetranslation,
+      isWalkCurrent,
     )
   }
 }
@@ -388,7 +399,9 @@ export async function translateNodesBilingualMode(
   toggle: boolean = false,
   forceBlockTranslation: boolean = false,
   forceRetranslation: boolean = false,
+  isWalkCurrent: () => boolean = () => true,
 ): Promise<void> {
+  if (!isWalkCurrent()) return
   const transNodes = nodes.filter((node) => isTransNode(node))
   if (transNodes.length === 0) {
     return
@@ -412,7 +425,7 @@ export async function translateNodesBilingualMode(
 
       // A previous generation may still be awaiting its provider. Its group
       // ownership guard prevents stale writes, so the fresh walk can proceed.
-      transNodes.forEach((node) => translatingNodes.delete(node))
+      unlockTranslatingNodes(transNodes)
     } else if (removeOrphanVirtualParagraphWrappers(virtualLayoutSource) && toggle) {
       return
     }
@@ -450,17 +463,13 @@ export async function translateNodesBilingualMode(
         unregisterBilingualTranslationState(existingBilingualState)
       }
       if (toggle) return
-      transNodes.forEach((node) => translatingNodes.delete(node))
+      unlockTranslatingNodes(transNodes)
     }
   }
 
+  const release = lockTranslatingNodes(transNodes, isWalkCurrent)
+  if (!release) return
   try {
-    // prevent duplicate translation
-    if (transNodes.every((node) => translatingNodes.has(node))) {
-      return
-    }
-    transNodes.forEach((node) => translatingNodes.add(node))
-
     if (virtualLayoutSource) {
       const virtualParagraphPlan = buildVirtualParagraphPlan(virtualLayoutSource, config)
       // Virtual unit texts cannot carry inline-atom placeholders (the raw
@@ -503,7 +512,7 @@ export async function translateNodesBilingualMode(
       if (toggle) {
         return
       }
-      nodes.forEach((node) => translatingNodes.delete(node))
+      release()
       return translateNodesBilingualMode(
         nodes,
         walkId,
@@ -511,6 +520,7 @@ export async function translateNodesBilingualMode(
         toggle,
         forceBlockTranslation,
         forceRetranslation,
+        isWalkCurrent,
       )
     }
 
@@ -569,13 +579,15 @@ export async function translateNodesBilingualMode(
       throw error
     }
 
+    if (!isWalkCurrent()) return
+
     if (bilingualState && !isBilingualTranslationStateCurrent(bilingualState)) {
       const shouldRetry =
         getBilingualTranslationStateForSource(layoutSource as HTMLElement) === bilingualState &&
         layoutSource.isConnected
       unregisterBilingualTranslationState(bilingualState)
       if (shouldRetry) {
-        nodes.forEach((node) => translatingNodes.delete(node))
+        release()
         return translateNodesBilingualMode(
           nodes,
           walkId,
@@ -583,6 +595,7 @@ export async function translateNodesBilingualMode(
           toggle,
           forceBlockTranslation,
           forceRetranslation,
+          isWalkCurrent,
         )
       }
       return
@@ -631,9 +644,10 @@ export async function translateNodesBilingualMode(
       bilingualState = undefined
     }
     const isCurrent = () =>
-      bilingualState
+      isWalkCurrent() &&
+      (bilingualState
         ? isBilingualTranslationStateCurrent(bilingualState)
-        : translatedWrapperNode.isConnected
+        : translatedWrapperNode.isConnected)
 
     // Newline-preserving containers render single "\n" as real line breaks
     // (an X tweet whose lines have no blank-line separators is ONE unit here,
@@ -711,7 +725,7 @@ export async function translateNodesBilingualMode(
     )
     if (!isCurrent()) removeTranslatedWrapperWithRestore(translatedWrapperNode)
   } finally {
-    transNodes.forEach((node) => translatingNodes.delete(node))
+    release()
   }
 }
 
@@ -753,6 +767,7 @@ export async function translateNodeTranslationOnlyMode(
   config: Config,
   toggle: boolean = false,
   forceRetranslation: boolean = false,
+  isWalkCurrent: () => boolean = () => true,
 ): Promise<void> {
   const outerTransNodes = nodes.filter(isTransNode)
   if (outerTransNodes.length === 0) return
@@ -768,11 +783,19 @@ export async function translateNodeTranslationOnlyMode(
       config,
       toggle,
       forceRetranslation,
+      isWalkCurrent,
     )
     if (handled) return
   }
 
-  return translateTranslationOnlyRun(nodes, walkId, config, toggle, forceRetranslation)
+  return translateTranslationOnlyRun(
+    nodes,
+    walkId,
+    config,
+    toggle,
+    forceRetranslation,
+    isWalkCurrent,
+  )
 }
 
 /** A container taller than this is what the observer treats as a giant. */
@@ -807,6 +830,7 @@ async function translateNonMaterializableGiant(
   walkId: string,
   config: Config,
   forceRetranslation: boolean,
+  isWalkCurrent: () => boolean,
 ): Promise<boolean> {
   if (!isGiantParagraphUnit(layoutSource)) return false
 
@@ -815,7 +839,14 @@ async function translateNonMaterializableGiant(
 
   await Promise.allSettled(
     paragraphs.map((paragraph) =>
-      translateTranslationOnlyRun([paragraph], walkId, config, false, forceRetranslation),
+      translateTranslationOnlyRun(
+        [paragraph],
+        walkId,
+        config,
+        false,
+        forceRetranslation,
+        isWalkCurrent,
+      ),
     ),
   )
   return true
@@ -838,6 +869,7 @@ async function maybeTranslateVirtualUnitRuns(
   config: Config,
   toggle: boolean,
   forceRetranslation: boolean,
+  isWalkCurrent: () => boolean,
 ): Promise<boolean> {
   const previousState = getTranslationOnlyAnchorState(layoutSource)
   const hasPreviousGeneration =
@@ -865,11 +897,17 @@ async function maybeTranslateVirtualUnitRuns(
   if (plan.units.length < 2) return false
 
   if (!canMaterializeVirtualParagraphUnits(layoutSource, plan, config)) {
-    return translateNonMaterializableGiant(layoutSource, walkId, config, forceRetranslation)
+    return translateNonMaterializableGiant(
+      layoutSource,
+      walkId,
+      config,
+      forceRetranslation,
+      isWalkCurrent,
+    )
   }
 
-  if (nodes.every((node) => translatingNodes.has(node))) return true
-  nodes.forEach((node) => translatingNodes.add(node))
+  const release = lockTranslatingNodes(nodes, isWalkCurrent)
+  if (!release) return true
 
   try {
     // Claim the anchor before cutting anything: from here on the marker is what
@@ -884,6 +922,7 @@ async function maybeTranslateVirtualUnitRuns(
     const generation = virtualTranslationOnlyGenerationSequence
     state.virtualGeneration = generation
     const isCurrent = () =>
+      isWalkCurrent() &&
       getTranslationOnlyAnchorState(layoutSource)?.virtualGeneration === generation
 
     const runs = materializeVirtualParagraphUnitRuns(layoutSource, plan, config, state.splitRecords)
@@ -915,7 +954,7 @@ async function maybeTranslateVirtualUnitRuns(
     })
     return true
   } finally {
-    nodes.forEach((node) => translatingNodes.delete(node))
+    release()
   }
 }
 
@@ -968,6 +1007,7 @@ async function translateTranslationOnlyRun(
   forceRetranslation: boolean = false,
   isCurrent: () => boolean = () => true,
 ): Promise<void> {
+  if (!isCurrent()) return
   const isTransNodeAndNotTranslatedWrapper = (node: Node): node is TransNode => {
     if (isHTMLElement(node) && node.classList.contains(CONTENT_WRAPPER_CLASS)) return false
     return isTransNode(node)
@@ -1009,18 +1049,22 @@ async function translateTranslationOnlyRun(
     if (!toggle) {
       const retryNodes = restored.filter((node) => node.isConnected)
       if (retryNodes.length > 0) {
-        void translateTranslationOnlyRun(retryNodes, walkId, config, toggle, forceRetranslation)
+        void translateTranslationOnlyRun(
+          retryNodes,
+          walkId,
+          config,
+          toggle,
+          forceRetranslation,
+          isCurrent,
+        )
       }
     }
     return
   }
 
+  const release = lockTranslatingNodes(nodes, isCurrent)
+  if (!release) return
   try {
-    if (nodes.every((node) => translatingNodes.has(node))) {
-      return
-    }
-    nodes.forEach((node) => translatingNodes.add(node))
-
     const targetNode = transNodes.at(-1)!
 
     const parentNode = targetNode.parentElement
@@ -1066,12 +1110,19 @@ async function translateTranslationOnlyRun(
       // translated content (both detached now), retranslate the restored
       // originals instead. Neither side connected means the host rebuilt the
       // region — leave it alone rather than loop.
-      nodes.forEach((node) => translatingNodes.delete(node))
+      release()
       const retryNodes = nodes.some((node) => node.isConnected)
         ? nodes
         : restoredNodes.filter((node) => node.isConnected)
       if (retryNodes.length > 0) {
-        void translateTranslationOnlyRun(retryNodes, walkId, config, toggle, forceRetranslation)
+        void translateTranslationOnlyRun(
+          retryNodes,
+          walkId,
+          config,
+          toggle,
+          forceRetranslation,
+          isCurrent,
+        )
       }
       return
     }
@@ -1088,6 +1139,7 @@ async function translateTranslationOnlyRun(
     // Check the plain text, not the HTML string sent to the provider — franc
     // on markup is noise. Runs before the wrapper is inserted into the DOM.
     if (await shouldSkipAsTargetLanguage(innerTextContent, config)) return
+    if (!isCurrent()) return
 
     const ownerDoc = getOwnerDocument(targetNode)
     const protectedHtml = protectTranslationHtmlAttributes(transNodes, ownerDoc)
@@ -1112,6 +1164,7 @@ async function translateTranslationOnlyRun(
 
     // Batch DOM insertion to reduce layout thrashing
     const insertOperation = () => {
+      if (!isCurrent()) return
       if (isTextNode(targetNode) || transNodes.length > 1) {
         targetNode.parentNode?.insertBefore(translatedWrapperNode, targetNode.nextSibling)
       } else {
@@ -1259,6 +1312,6 @@ async function translateTranslationOnlyRun(
       if (swapAnchor) dropTranslationOnlySwapRecordsForNodes(swapAnchor, transNodes)
     })
   } finally {
-    nodes.forEach((node) => translatingNodes.delete(node))
+    release()
   }
 }

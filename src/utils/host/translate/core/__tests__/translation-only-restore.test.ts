@@ -45,6 +45,44 @@ describe("translationOnly node-identity restore (#1846)", () => {
     mockTranslateTextForPage.mockReset().mockResolvedValue("中文译文")
   })
 
+  it("allows a new bilingual render while the retired translation-only request is still pending", async () => {
+    const source = document.createElement("p")
+    source.textContent = "Original paragraph"
+    document.body.append(source)
+    let resolveOld!: (translation: string) => void
+    mockTranslateTextForPage.mockReturnValueOnce(
+      new Promise<string>((resolve) => {
+        resolveOld = resolve
+      }),
+    )
+    let oldWalkCurrent = true
+    const oldRender = translateNodeTranslationOnlyMode(
+      [source],
+      "before-switch",
+      DEFAULT_CONFIG,
+      false,
+      false,
+      () => oldWalkCurrent,
+    )
+    await vi.waitFor(() => expect(mockTranslateTextForPage).toHaveBeenCalledTimes(1))
+    flushBatchedOperations()
+
+    oldWalkCurrent = false
+    removeAllTranslatedWrapperNodes(document)
+    await translateNodesBilingualMode([source], "after-switch", DEFAULT_CONFIG)
+    flushBatchedOperations()
+
+    expect(source.textContent).toContain("Original paragraph")
+    expect(source.textContent).toContain("中文译文")
+    resolveOld("旧模式的译文")
+    await oldRender
+    flushBatchedOperations()
+
+    expect(source.textContent).not.toContain("旧模式的译文")
+    expect(getWrappers(source)).toHaveLength(1)
+    expect(source.hasAttribute(TRANSLATION_ONLY_ATTRIBUTE)).toBe(false)
+  })
+
   it("restores every original node when units were translated inner-first (issue repro)", async () => {
     // Mimics the NexusMods description: loose text plus a nested list under one
     // container, translated as separate units in inner-first order. The old

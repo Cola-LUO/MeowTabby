@@ -49,8 +49,26 @@ export interface BilingualTranslationState {
   wrapperTextContent: string | null
 }
 
-// State management for translation operations
-export const translatingNodes = new WeakSet<ChildNode>()
+// Each run owns its lock, so a retired walk cannot block or unlock a newer run.
+const translatingNodes = new WeakMap<ChildNode, () => boolean>()
+
+export function lockTranslatingNodes(
+  nodes: readonly ChildNode[],
+  isCurrent: () => boolean,
+): (() => void) | null {
+  if (nodes.every((node) => translatingNodes.get(node)?.())) return null
+  const ownsLock = () => isCurrent()
+  nodes.forEach((node) => translatingNodes.set(node, ownsLock))
+  return () => {
+    for (const node of nodes) {
+      if (translatingNodes.get(node) === ownsLock) translatingNodes.delete(node)
+    }
+  }
+}
+
+export function unlockTranslatingNodes(nodes: readonly ChildNode[]): void {
+  nodes.forEach((node) => translatingNodes.delete(node))
+}
 // Original ChildNode objects a translationOnly wrapper displaced, keyed by that
 // wrapper. Restore re-inserts these SAME node objects at the wrapper's position
 // (node-identity restore) — never an ancestor innerHTML rewrite, which destroys

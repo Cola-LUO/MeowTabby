@@ -446,7 +446,15 @@ describe("pageTranslationManager mutation re-walk", () => {
     await flushDomUpdates()
 
     expect(mockWalkAndLabelElement).toHaveBeenCalledWith(tweet, "walk-id", DEFAULT_CONFIG)
-    expect(mockTranslateNodesBilingualMode).toHaveBeenCalledWith([tweet], "walk-id", DEFAULT_CONFIG)
+    expect(mockTranslateNodesBilingualMode).toHaveBeenCalledWith(
+      [tweet],
+      "walk-id",
+      DEFAULT_CONFIG,
+      false,
+      false,
+      false,
+      expect.any(Function),
+    )
 
     unregisterBilingualTranslationState(state)
     manager.stop()
@@ -748,7 +756,15 @@ describe("pageTranslationManager mutation re-walk", () => {
     await flushDomUpdates()
 
     expect(mockTranslateNodesBilingualMode).toHaveBeenCalledTimes(1)
-    expect(mockTranslateNodesBilingualMode).toHaveBeenCalledWith([tweet], "walk-id", DEFAULT_CONFIG)
+    expect(mockTranslateNodesBilingualMode).toHaveBeenCalledWith(
+      [tweet],
+      "walk-id",
+      DEFAULT_CONFIG,
+      false,
+      false,
+      false,
+      expect.any(Function),
+    )
 
     manager.stop()
   })
@@ -791,7 +807,15 @@ describe("pageTranslationManager mutation re-walk", () => {
 
     expect(mockWalkAndLabelElement).toHaveBeenCalledWith(tweet, "walk-id", DEFAULT_CONFIG)
     expect(mockTranslateNodesBilingualMode).toHaveBeenCalledTimes(1)
-    expect(mockTranslateNodesBilingualMode).toHaveBeenCalledWith([tweet], "walk-id", DEFAULT_CONFIG)
+    expect(mockTranslateNodesBilingualMode).toHaveBeenCalledWith(
+      [tweet],
+      "walk-id",
+      DEFAULT_CONFIG,
+      false,
+      false,
+      false,
+      expect.any(Function),
+    )
 
     manager.stop()
   })
@@ -833,7 +857,15 @@ describe("pageTranslationManager mutation re-walk", () => {
     await flushDomUpdates()
 
     expect(mockTranslateNodesBilingualMode).toHaveBeenCalledTimes(1)
-    expect(mockTranslateNodesBilingualMode).toHaveBeenCalledWith([tweet], "walk-id", DEFAULT_CONFIG)
+    expect(mockTranslateNodesBilingualMode).toHaveBeenCalledWith(
+      [tweet],
+      "walk-id",
+      DEFAULT_CONFIG,
+      false,
+      false,
+      false,
+      expect.any(Function),
+    )
 
     manager.stop()
   })

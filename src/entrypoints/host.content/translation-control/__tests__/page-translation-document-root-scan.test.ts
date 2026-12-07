@@ -18,6 +18,8 @@ import {
   PARAGRAPH_ATTRIBUTE,
   WALKED_ATTRIBUTE,
 } from "@/utils/constants/dom-labels"
+import { GOOGLE_TRANSLATE_PROVIDER_ID } from "@/utils/constants/providers"
+import { getPageTranslationSessionId } from "@/utils/host/translate/translation-session"
 import { PageTranslationManager } from "../page-translation"
 
 const {
@@ -62,8 +64,13 @@ vi.mock("@/utils/host/translate/webpage-context", () => ({
 vi.mock("@/utils/message", () => ({ sendMessage: mockSendMessage }))
 
 const observedTargets: Element[] = []
+const observers: MockIntersectionObserver[] = []
 
 class MockIntersectionObserver {
+  constructor(readonly callback: IntersectionObserverCallback) {
+    observers.push(this)
+  }
+
   observe = vi.fn<(...args: any[]) => any>((target: Element) => {
     observedTargets.push(target)
   })
@@ -86,6 +93,7 @@ describe("initial scan rooted at documentElement (real traversal)", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     observedTargets.length = 0
+    observers.length = 0
     document.head.innerHTML = ""
     document.body.innerHTML = ""
     document.title = ""
@@ -100,6 +108,58 @@ describe("initial scan rooted at documentElement (real traversal)", () => {
     mockTranslateNodesBilingualMode.mockResolvedValue(undefined)
     mockValidateTranslationConfigAndToast.mockReturnValue(true)
     mockSendMessage.mockResolvedValue(undefined)
+  })
+
+  it("switches the current page's rendering mode while keeping the translation session active", async () => {
+    document.body.innerHTML = `<p id="source">Original paragraph</p>`
+    const source = document.querySelector("#source")!
+    const config = {
+      ...DEFAULT_CONFIG,
+      pageTranslation: {
+        ...DEFAULT_CONFIG.pageTranslation,
+        providerId: GOOGLE_TRANSLATE_PROVIDER_ID,
+      },
+    }
+    mockGetLocalConfig.mockResolvedValue(config)
+    mockGetRandomUUID.mockReturnValueOnce("before-switch").mockReturnValueOnce("after-switch")
+
+    const intersect = (observer: MockIntersectionObserver) =>
+      observer.callback(
+        [{ target: source, isIntersecting: true } as IntersectionObserverEntry],
+        observer as unknown as IntersectionObserver,
+      )
+    const manager = new PageTranslationManager()
+    try {
+      await manager.start()
+      const sessionId = getPageTranslationSessionId()
+      intersect(observers[0]!)
+      await vi.waitFor(() => expect(mockTranslateWalkedElement).toHaveBeenCalledTimes(1))
+      const isOldWalkCurrent = mockTranslateWalkedElement.mock.calls[0]![5]
+      expect(isOldWalkCurrent()).toBe(true)
+
+      await manager.setMode("translationOnly")
+      expect(manager.mode).toBe("translationOnly")
+      expect(manager.isActive).toBe(true)
+      expect(getPageTranslationSessionId()).toBe(sessionId)
+      expect(isOldWalkCurrent()).toBe(false)
+      expect(mockSendMessage.mock.calls.map(([name]) => name)).not.toContain(
+        "cancelPageTranslationRequests",
+      )
+      expect(
+        mockSendMessage.mock.calls.filter(
+          ([name]) => name === "setAndNotifyPageTranslationStateChangedByManager",
+        ),
+      ).toHaveLength(1)
+
+      intersect(observers[1]!)
+      await vi.waitFor(() => expect(mockTranslateWalkedElement).toHaveBeenCalledTimes(2))
+      expect(mockTranslateWalkedElement.mock.calls[1]![2].pageTranslation.mode).toBe(
+        "translationOnly",
+      )
+      expect(config.pageTranslation.mode).toBe("bilingual")
+    } finally {
+      if (manager.isActive) manager.stop()
+    }
   })
 
   it("observes body paragraphs individually on an ordinary page", async () => {
