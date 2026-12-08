@@ -1,4 +1,4 @@
-import { Combobox as ComboboxPrimitive } from "@base-ui/react"
+import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox"
 import { IconCheck, IconChevronDown, IconX } from "@tabler/icons-react"
 import * as React from "react"
 import { Button } from "@/components/ui/base-ui/button"

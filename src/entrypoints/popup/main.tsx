@@ -18,13 +18,14 @@ import { DEFAULT_CONFIG } from "@/utils/constants/config"
 import { initI18n } from "@/utils/i18n"
 import { LocaleBoundary } from "@/utils/i18n/locale-boundary"
 import { sendMessage } from "@/utils/message"
+import { getPageTranslationEnabled } from "@/utils/page-translation-state"
 import { renderPersistentReactRoot } from "@/utils/react-root"
 import { queryClient } from "@/utils/tanstack-query"
 import { getLocalThemeMode } from "@/utils/theme"
 import App from "./app"
 import {
   activePageTranslationModeAtom,
-  getIsInPatterns,
+  isUrlInAutoTranslatePatterns,
   isCurrentSiteInPatternsAtom,
   isPageTranslatedAtom,
 } from "./atoms/auto-translate"
@@ -59,31 +60,16 @@ function HydrateAtoms({
   return children
 }
 
-async function initApp() {
-  const root = document.getElementById("root")!
-  root.className = "text-base antialiased w-[320px] min-w-full bg-background"
-
-  const [configValue, themeMode, activeTab] = await Promise.all([
-    getLocalConfig(),
-    getLocalThemeMode(),
-    browser.tabs.query({
-      active: true,
-      currentWindow: true,
-    }),
-  ])
-  const config = configValue ?? DEFAULT_CONFIG
-
+async function getPopupConfig() {
+  const config = (await getLocalConfig()) ?? DEFAULT_CONFIG
   await initI18n(config.uiLanguage)
+  return config
+}
 
-  const tabId = activeTab[0]!.id
-
-  let isPageTranslated: boolean = false
-  if (tabId) {
-    isPageTranslated =
-      (await sendMessage("getEnablePageTranslationByTabId", {
-        tabId,
-      })) ?? false
-  }
+async function getPopupTabState() {
+  const [activeTab] = await browser.tabs.query({ active: true, currentWindow: true })
+  const tabId = activeTab?.id
+  const isPageTranslated = tabId !== undefined && (await getPageTranslationEnabled(tabId))
   const activeMode =
     isPageTranslated && tabId !== undefined
       ? await sendMessage("getPageTranslationMode", undefined, { tabId, frameId: 0 }).catch(
@@ -91,9 +77,16 @@ async function initApp() {
         )
       : null
 
-  const isInPatterns = tabId ? await getIsInPatterns(config.pageTranslation) : false
+  return { tabId, activeTabUrl: activeTab?.url ?? "", isPageTranslated, activeMode }
+}
 
-  const activeTabUrl = activeTab[0]?.url || ""
+async function initApp() {
+  const root = document.getElementById("root")!
+  root.className = "text-base antialiased w-[320px] min-w-full bg-background"
+
+  const [config, themeMode, { tabId, activeTabUrl, isPageTranslated, activeMode }] =
+    await Promise.all([getPopupConfig(), getLocalThemeMode(), getPopupTabState()])
+  const isInPatterns = isUrlInAutoTranslatePatterns(config.pageTranslation, activeTabUrl)
   const isIgnoreTab = isIgnoreUrl(activeTabUrl)
   const isInWhitelist = activeTabUrl
     ? isInSiteControlList(config.siteControl.whitelistPatterns, activeTabUrl)

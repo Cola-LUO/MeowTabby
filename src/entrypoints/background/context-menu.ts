@@ -13,8 +13,11 @@ import { getSelectionToolbarActions } from "@/utils/custom-actions"
 import { i18n } from "@/utils/i18n"
 import { logger } from "@/utils/logger"
 import { sendMessage } from "@/utils/message"
+import {
+  getPageTranslationEnabled,
+  setPageTranslationEnabled,
+} from "@/utils/page-translation-state"
 import { ensureInitializedConfig } from "./config"
-import { getPageTranslationEnabled, setPageTranslationEnabled } from "./page-translation-state"
 
 export const MENU_ID_TRANSLATE = "read-frog-translate"
 export const MENU_ID_SELECTION_TRANSLATE = "read-frog-selection-translate"

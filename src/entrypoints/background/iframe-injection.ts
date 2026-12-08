@@ -3,10 +3,10 @@ import type { Config } from "@/types/config/config"
 import { browser } from "#imports"
 import { getLocalConfig } from "@/utils/config/storage"
 import { logger } from "@/utils/logger"
+import { getPageTranslationEnabled } from "@/utils/page-translation-state"
 import { isSiteEnabled, SITE_CONTROL_URL_WINDOW_KEY } from "@/utils/site-control"
 import { matchDomainPattern } from "@/utils/url"
 import { resolveSiteControlUrl } from "./iframe-injection-utils"
-import { getPageTranslationEnabled } from "./page-translation-state"
 
 const HOST_CONTENT_SCRIPT_FILE = "/content-scripts/host.js" as const
 const SELECTION_CONTENT_SCRIPT_FILE = "/content-scripts/selection.js" as const

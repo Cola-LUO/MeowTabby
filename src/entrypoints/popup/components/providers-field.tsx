@@ -3,14 +3,14 @@ import type { ProvidersConfig } from "@/types/config/provider"
 import type { ProviderSelectorOption } from "@/utils/providers/provider-display"
 import type { ProviderCapability } from "@/utils/providers/provider-registry"
 import { useAtomValue } from "jotai"
-import { useMemo } from "react"
+import { lazy, Suspense, useMemo } from "react"
 import { HelpTooltip } from "@/components/help-tooltip"
-import { FeatureProviderSelectorList } from "@/components/llm-providers/feature-provider-selector-list"
 import { useHostedAiStatus } from "@/components/llm-providers/use-hosted-ai-status"
 import { useTheme } from "@/components/providers/theme-provider"
 import { Avatar, AvatarGroup, AvatarGroupCount, AvatarImage } from "@/components/ui/base-ui/avatar"
 import { Button } from "@/components/ui/base-ui/button"
 import { Drawer, DrawerBody, DrawerContent, DrawerTrigger } from "@/components/ui/base-ui/drawer"
+import { Spinner } from "@/components/ui/base-ui/spinner"
 import { configAtom, configFieldsAtomMap } from "@/utils/atoms/config"
 import { FEATURE_KEYS, FEATURE_PROVIDER_DEFS } from "@/utils/constants/feature-providers"
 import { getSelectionToolbarActions } from "@/utils/custom-actions"
@@ -20,6 +20,11 @@ import { getProviderLogo, getProviderName } from "@/utils/providers/provider-dis
 import { getSelectableProvidersForCapability } from "@/utils/providers/provider-registry"
 
 const VISIBLE_PROVIDER_COUNT = 5
+const FeatureProviderSelectorList = lazy(() =>
+  import("@/components/llm-providers/feature-provider-selector-list").then((module) => ({
+    default: module.FeatureProviderSelectorList,
+  })),
+)
 
 /**
  * The capability travels with the provider because usability is per slot: the
@@ -127,7 +132,9 @@ export default function ProvidersField() {
       </div>
       <DrawerContent>
         <DrawerBody className="p-4" data-base-ui-swipe-ignore="">
-          <FeatureProviderSelectorList providerSelectorTriggerSize="sm" />
+          <Suspense fallback={<Spinner className="mx-auto" />}>
+            <FeatureProviderSelectorList providerSelectorTriggerSize="sm" />
+          </Suspense>
         </DrawerBody>
       </DrawerContent>
     </Drawer>

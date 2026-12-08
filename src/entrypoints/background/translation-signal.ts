@@ -11,18 +11,18 @@ import { getDetectedCodeStateKey, getTranslationStateKey } from "@/utils/constan
 import { shouldEnableAutoTranslation } from "@/utils/host/translate/auto-translation"
 import { logger } from "@/utils/logger"
 import { onMessage, sendMessage } from "@/utils/message"
-import { getPageTranslationOriginScope } from "@/utils/url"
-import {
-  injectHostContentIntoCurrentTabIframesAfterNodeTranslation,
-  injectHostContentIntoTabIframes,
-} from "./iframe-injection"
 import {
   getPageTranslationEnabled,
   getPageTranslationState,
   isAutoTranslationSuppressed,
   isPageTranslationStateInUrlScope,
   setPageTranslationEnabled,
-} from "./page-translation-state"
+} from "@/utils/page-translation-state"
+import { getPageTranslationOriginScope } from "@/utils/url"
+import {
+  injectHostContentIntoCurrentTabIframesAfterNodeTranslation,
+  injectHostContentIntoTabIframes,
+} from "./iframe-injection"
 
 function notifyPageTranslationStateChanged(tabId: number, enabled: boolean) {
   void sendMessage("notifyTranslationStateChanged", { enabled }, tabId).catch((error) =>

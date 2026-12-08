@@ -1,5 +1,6 @@
 import type { RefObject } from "react"
 import { useEffect, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 
 // Guard against Chromium's initial 25x25 auto-resize probe frame so we never
 // lock the popup to a collapsed height before the browser finishes resizing.
@@ -81,7 +82,7 @@ export function usePopupConstrainedHeight(
       )
     }
 
-    const syncHeight = () => {
+    const syncHeight = (beforePaint = false) => {
       const nextHeight = resolveConstrainedPopupHeight({
         currentLockedHeight: constrainedHeightRef.current,
         viewportHeight: getViewportHeight(),
@@ -89,8 +90,14 @@ export function usePopupConstrainedHeight(
         naturalContentHeight: getNaturalContentHeight(),
       })
       if (nextHeight !== constrainedHeightRef.current) {
+        const justLocked = constrainedHeightRef.current === null && nextHeight !== null
         constrainedHeightRef.current = nextHeight
-        setConstrainedHeight(nextHeight)
+        if (beforePaint && justLocked) {
+          // 锁高时浏览器正在调整外框尺寸，直接提交可避免多等一轮渲染。
+          flushSync(() => setConstrainedHeight(nextHeight))
+        } else {
+          setConstrainedHeight(nextHeight)
+        }
       }
     }
 
@@ -115,7 +122,7 @@ export function usePopupConstrainedHeight(
         return
       }
 
-      syncHeight()
+      syncHeight(true)
     }
 
     const resizeObserver = new ResizeObserver(() => {

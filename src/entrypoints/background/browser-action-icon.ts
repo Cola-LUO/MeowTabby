@@ -9,7 +9,7 @@ import {
   getPageTranslationEnabled,
   getPageTranslationState,
   isPageTranslationStateInUrlScope,
-} from "./page-translation-state"
+} from "@/utils/page-translation-state"
 
 type ActionIconSize = 16 | 32 | 48
 type ActionIconPathMap = Record<ActionIconSize, string>

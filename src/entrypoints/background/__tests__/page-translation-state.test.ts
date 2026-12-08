@@ -5,7 +5,7 @@ import {
   isAutoTranslationSuppressed,
   isPageTranslationStateInUrlScope,
   setPageTranslationEnabled,
-} from "../page-translation-state"
+} from "@/utils/page-translation-state"
 
 const storageSetItemMock = vi.fn<(...args: any[]) => any>()
 

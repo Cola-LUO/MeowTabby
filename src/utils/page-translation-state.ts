@@ -1,7 +1,7 @@
 import type { TranslationState } from "@/types/translation-state"
 import { storage } from "#imports"
-import { getTranslationStateKey } from "@/utils/constants/storage-keys"
-import { getPageTranslationOriginScope } from "@/utils/url"
+import { getTranslationStateKey } from "./constants/storage-keys"
+import { getPageTranslationOriginScope } from "./url"
 
 export async function getPageTranslationState(tabId: number): Promise<TranslationState | null> {
   return await storage.getItem<TranslationState>(getTranslationStateKey(tabId))
