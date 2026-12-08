@@ -31,6 +31,7 @@ describe("selection toolbar text wrapping", () => {
           <TranslationContent
             selectionContent={sourceText}
             translatedText={translatedText}
+            targetLanguage="eng"
             isTranslating={false}
             thinking={null}
           />

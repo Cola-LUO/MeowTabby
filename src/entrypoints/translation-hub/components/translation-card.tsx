@@ -96,6 +96,10 @@ export function TranslationCard({
               },
               provider,
               getTranslatePrompt,
+              {
+                // Typed newlines are always meaningful, as in input translation.
+                preserveLineBreaks: true,
+              },
             )
           }
 

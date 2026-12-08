@@ -16,17 +16,21 @@ import {
   PLAYER_DATA_RESPONSE_TYPE,
   PLAYER_RESPONSE_PENDING_ERROR,
   PLAYER_WAIT_INTERVAL_MS,
-  POST_MESSAGE_TIMEOUT_MS,
   POT_WAIT_INTERVAL_MS,
   SELECTED_TRACK_WAIT_INTERVAL_MS,
   STATE_WAIT_INTERVAL_MS,
   WAIT_TIMEDTEXT_REQUEST_TYPE,
   WAIT_TIMEDTEXT_RESPONSE_TYPE,
 } from "@/utils/constants/subtitles"
-import { getRandomUUID } from "@/utils/crypto-polyfill"
 import { i18n } from "@/utils/i18n"
-import { OverlaySubtitlesError } from "@/utils/subtitles/errors"
+import { sleep } from "@/utils/sleep"
+import {
+  NoSubtitlesError,
+  OverlaySubtitlesError,
+  VideoNotFoundError,
+} from "@/utils/subtitles/errors"
 import { getYoutubeVideoId } from "@/utils/subtitles/video-id"
+import { postMessageRequest } from "../post-message-request"
 import { detectFormat } from "./format-detector"
 import { filterNoiseFromEvents } from "./noise-filter"
 import {
@@ -40,37 +44,6 @@ import { extractPotToken } from "./pot-token"
 import { youtubeSubtitlesResponseSchema } from "./types"
 import { buildSubtitleUrl } from "./url-builder"
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-function postMessageRequest(responseType: string, message: Record<string, unknown>): Promise<any> {
-  return new Promise((resolve) => {
-    const requestId = getRandomUUID()
-
-    const handler = (event: MessageEvent) => {
-      if (
-        event.origin !== window.location.origin ||
-        event.data?.type !== responseType ||
-        event.data?.requestId !== requestId
-      ) {
-        return
-      }
-
-      window.removeEventListener("message", handler)
-      resolve(event.data)
-    }
-
-    window.addEventListener("message", handler)
-    window.postMessage({ ...message, requestId }, window.location.origin)
-
-    setTimeout(() => {
-      window.removeEventListener("message", handler)
-      resolve(null)
-    }, POST_MESSAGE_TIMEOUT_MS)
-  })
-}
-
 export class YoutubeSubtitlesFetcher implements SubtitlesFetcher {
   private subtitles: SubtitlesFragment[] = []
   private sourceLanguage: string = ""
@@ -81,7 +54,7 @@ export class YoutubeSubtitlesFetcher implements SubtitlesFetcher {
   async fetch(): Promise<SubtitlesFragment[]> {
     const videoId = getYoutubeVideoId()
     if (!videoId) {
-      throw new OverlaySubtitlesError(i18n.t("subtitles.errors.videoNotFound"))
+      throw new VideoNotFoundError()
     }
 
     const currentHash = await this.computeTrackHash()
@@ -101,7 +74,7 @@ export class YoutubeSubtitlesFetcher implements SubtitlesFetcher {
     }
 
     if (!resolvedTrack) {
-      throw new OverlaySubtitlesError(i18n.t("subtitles.errors.noSubtitlesFound"))
+      throw new NoSubtitlesError()
     }
 
     this.sourceLanguage = resolvedTrack.languageCode
@@ -257,7 +230,7 @@ export class YoutubeSubtitlesFetcher implements SubtitlesFetcher {
     const track = this.selectTrack(playerData) ?? preferredTrack
 
     if (!track) {
-      throw new OverlaySubtitlesError(i18n.t("subtitles.errors.noSubtitlesFound"))
+      throw new NoSubtitlesError()
     }
 
     const events = await this.fetchTrackEvents(track, playerData)

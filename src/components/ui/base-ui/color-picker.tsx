@@ -1219,6 +1219,8 @@ function ScrubColorInput({
   // Set on pointerdown inside the scrub area (capture phase, before Base UI focuses the
   // input for scrubbing) so onFocus can tell scrub-focus from keyboard focus.
   const pointerDownRef = useRef(false)
+  // Set by Escape: the blur that follows drops the typed text instead of committing it.
+  const cancelledRef = useRef(false)
 
   const numeric = Number.parseFloat(value.replace("%", ""))
   const fieldValue = Number.isNaN(numeric) ? null : numeric
@@ -1260,6 +1262,12 @@ function ScrubColorInput({
         // blur land the final value. Nudges, scrubbing and wheel commit immediately.
         const reason = eventDetails.reason
         if (reason === "input-change" || reason === "input-paste" || reason === "input-clear") {
+          return
+        }
+        // Cancelling the blur commit leaves the controlled value alone, and NumberField then
+        // reprints it in place of the typed text.
+        if (reason === "input-blur" && cancelledRef.current) {
+          eventDetails.cancel()
           return
         }
         commit(next)
@@ -1324,6 +1332,7 @@ function ScrubColorInput({
             if (editing) e.stopPropagation()
           }}
           onFocus={(e) => {
+            cancelledRef.current = false
             if (pointerDownRef.current) return // scrub-initiated focus
             setEditing(true)
             e.currentTarget.select()
@@ -1334,24 +1343,10 @@ function ScrubColorInput({
               e.currentTarget.blur()
               return
             }
-            if (e.key !== "Escape") return
-            // Restore the committed value's text before blurring, so the blur commit is a
-            // no-op. Goes through the native setter because NumberField owns the value.
-            const input = e.currentTarget
-            // eslint-disable-next-line typescript/unbound-method -- invoked via .call below
-            const setter = Object.getOwnPropertyDescriptor(
-              window.HTMLInputElement.prototype,
-              "value",
-            )?.set
-            if (setter && fieldValue !== null) {
-              const restored =
-                decimals !== undefined
-                  ? fieldValue.toFixed(decimals)
-                  : String(Math.round(fieldValue))
-              setter.call(input, hasPercent ? `${restored}%` : restored)
-              input.dispatchEvent(new Event("input", { bubbles: true }))
+            if (e.key === "Escape") {
+              cancelledRef.current = true
+              e.currentTarget.blur()
             }
-            input.blur()
           }}
           className={cn(
             "min-w-0 flex-1 bg-transparent text-[13px] font-medium text-foreground tabular-nums outline-none",
@@ -1573,12 +1568,16 @@ function ColorPicker({
   // RGB-derived H collapses to 0). Cleared whenever a non-OKLCH channel drives the change.
   const oklchHueRef = useRef<number | null>(null)
 
-  // External sync — when a controlled value changes from outside, re-seed HSV. Values we
-  // emitted ourselves are skipped, since they'd otherwise round-trip and fight the drag.
-  const lastEmittedRef = useRef<string>("")
+  // External sync — when a controlled value changes from outside, re-seed HSV. Our own
+  // value coming back is skipped, since it would round-trip and fight the drag; the marker is
+  // spent on that echo, so a later outside change back to the same string (an undo) applies.
+  const lastEmittedRef = useRef<string | null>(null)
   useEffect(() => {
     if (!isControlled) return
-    if (value === lastEmittedRef.current) return
+    if (value === lastEmittedRef.current) {
+      lastEmittedRef.current = null
+      return
+    }
     const p = parseColor(value)
     if (!p) return
     oklchHueRef.current = null
@@ -1604,8 +1603,15 @@ function ColorPicker({
   )
 
   const updateHsv = useCallback(
-    (next: { h?: number; s?: number; v?: number; a?: number }) => {
+    (
+      next: { h?: number; s?: number; v?: number; a?: number },
+      options?: { keepOklchHue?: boolean },
+    ) => {
       const merged = { ...hsv, ...next }
+      const moved = merged.h !== hsv.h || merged.s !== hsv.s || merged.v !== hsv.v
+      if (moved && !options?.keepOklchHue) {
+        oklchHueRef.current = null
+      }
       setHsv(merged)
       emit(buildParsed(merged.h, merged.s, merged.v, merged.a), currentFormat)
     },
@@ -1661,13 +1667,7 @@ function ColorPicker({
       <SaturationSquare h={hsv.h} s={hsv.s} v={hsv.v} onChange={(s, v) => updateHsv({ s, v })} />
 
       <div className="flex flex-col gap-1">
-        <HueSlider
-          h={hsv.h}
-          onChange={(h) => {
-            oklchHueRef.current = null
-            updateHsv({ h })
-          }}
-        />
+        <HueSlider h={hsv.h} onChange={(h) => updateHsv({ h })} />
         <AlphaSlider
           a={hsv.a}
           solidColor={solidColorString}
@@ -1702,7 +1702,6 @@ function ColorPicker({
             case "r":
             case "g":
             case "b": {
-              oklchHueRef.current = null
               const r = channel === "r" ? Number(channelValue) : p.r
               const g = channel === "g" ? Number(channelValue) : p.g
               const b = channel === "b" ? Number(channelValue) : p.b
@@ -1713,7 +1712,6 @@ function ColorPicker({
             case "hSL":
             case "sSL":
             case "lSL": {
-              if (channel === "hSL") oklchHueRef.current = null
               const hsl = rgbToHsl(p.r, p.g, p.b)
               const h2 = channel === "hSL" ? Number(channelValue) : hsl.h
               const s2 = channel === "sSL" ? Number(channelValue) / 100 : hsl.s
@@ -1736,7 +1734,10 @@ function ColorPicker({
               oklchHueRef.current = H
               const rgb = oklchToRgb(clamp01(L), Math.max(0, C), H)
               const next = rgbToHsv(rgb.r, rgb.g, rgb.b)
-              updateHsv({ h: next.s === 0 ? hsv.h : next.h, s: next.s, v: next.v })
+              updateHsv(
+                { h: next.s === 0 ? hsv.h : next.h, s: next.s, v: next.v },
+                { keepOklchHue: true },
+              )
               return
             }
             case "alphaPercent":
@@ -2008,6 +2009,7 @@ function ColorPickerPopover({
   const valueLabel = parsed
     ? rgbToHexStr(parsed.r, parsed.g, parsed.b, 1).replace(/^#/, "").toUpperCase()
     : currentValue
+  const swatchOnly = !triggerLabel && !triggerShowValue
 
   return (
     <Popover.Root
@@ -2020,10 +2022,15 @@ function ColorPickerPopover({
     >
       <div ref={ref} className="inline-flex">
         <Popover.Trigger
+          // With nothing printed, the value becomes the button's name.
+          aria-label={swatchOnly ? `Color ${valueLabel}` : undefined}
           className={cn(
             "flex cursor-pointer items-center gap-2 border border-border px-2 text-[13px] font-medium hover:bg-accent",
             CONTROL_CLASS,
             SHAPE.input,
+            // A lone swatch sits in a square box, so the gap around it is the same on all four
+            // sides whatever height the caller picks.
+            swatchOnly && "aspect-square justify-center px-0",
             triggerClassName,
           )}
         >

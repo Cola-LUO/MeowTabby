@@ -33,7 +33,7 @@ export function FieldSpeakButton({ text, disabled }: { text: string; disabled: b
     }
 
     handlePress()
-    void play(text, ttsConfig)
+    void play(text, ttsConfig).catch(() => {})
   }, [disabled, handlePress, isFetching, isPlaying, play, stop, text, ttsConfig])
 
   const tooltipText = isFetching

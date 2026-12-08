@@ -10,6 +10,7 @@ import { translateTextForInput } from "@/utils/host/translate/translate-variants
 import { HostedAiProviderUnavailableError } from "@/utils/providers/provider-ref"
 import { resolveProviderRefForCapability } from "@/utils/providers/provider-registry"
 import { recordTranslationUse } from "@/utils/usage-statistics"
+import { readEditableText } from "./editable-text"
 
 const SPACE_KEY = " "
 const TRIGGER_COUNT = 3
@@ -146,7 +147,7 @@ export function useInputTranslation() {
       if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
         text = element.value
       } else if (element.isContentEditable) {
-        text = element.textContent || ""
+        text = readEditableText(element)
       } else {
         return
       }
@@ -215,7 +216,7 @@ export function useInputTranslation() {
         if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
           currentText = element.value
         } else if (element.isContentEditable) {
-          currentText = element.textContent || ""
+          currentText = readEditableText(element)
         } else {
           currentText = originalText
         }

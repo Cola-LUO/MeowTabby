@@ -1,5 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { OverlaySubtitlesError, ToastSubtitlesError } from "@/utils/subtitles/errors"
+import {
+  NAVIGATION_HANDLER_DELAY,
+  SUBTITLES_SOURCE,
+  TRANSLATE_BUTTON_CONTAINER_ID,
+} from "@/utils/constants/subtitles"
+import {
+  NoSubtitlesError,
+  OverlaySubtitlesError,
+  ToastSubtitlesError,
+  VideoNotFoundError,
+} from "@/utils/subtitles/errors"
 import { adPlayingAtom, currentTimeMsAtom, sourceTrackAtom, subtitlesStore } from "../atoms"
 import { TranslationCoordinator } from "../translation-coordinator"
 import { UniversalVideoAdapter } from "../universal-adapter"
@@ -11,6 +21,22 @@ const mocks = vi.hoisted(() => ({
   translateSubtitles: vi.fn<(...args: any[]) => any>(),
   resolveSubtitlesProviderRef: vi.fn<(...args: any[]) => any>(),
   showSubtitlesErrorToast: vi.fn<(...args: any[]) => any>(),
+  addToast: vi.fn<(...args: any[]) => any>(),
+  waitForElement: vi.fn<(...args: any[]) => any>(),
+  removeReactShadowHost: vi.fn<(...args: any[]) => any>(),
+}))
+
+vi.mock("@/components/ui/base-ui/toast", () => ({
+  toastManager: { add: mocks.addToast },
+}))
+
+vi.mock("@/utils/dom/wait-for-element", () => ({
+  waitForElement: mocks.waitForElement,
+}))
+
+vi.mock("@/utils/react-shadow-host/create-shadow-host", () => ({
+  createReactShadowHost: vi.fn<(...args: any[]) => any>(),
+  removeReactShadowHost: mocks.removeReactShadowHost,
 }))
 
 vi.mock("@/utils/subtitles/toast", () => ({
@@ -43,6 +69,7 @@ function createAdapter(fetchResult: Array<{ text: string; start: number; end: nu
 
   const adapter = new UniversalVideoAdapter({
     config: {
+      platform: "youtube",
       selectors: {
         video: "video",
         playerContainer: ".player",
@@ -100,6 +127,7 @@ describe("universalVideoAdapter", () => {
     vi.restoreAllMocks()
     subtitlesStore.set(adPlayingAtom, false)
     vi.unstubAllGlobals()
+    vi.useRealTimers()
   })
 
   it("tracks ad state and resyncs subtitles when an ad ends", () => {
@@ -452,5 +480,442 @@ describe("universalVideoAdapter", () => {
     expect(start).not.toHaveBeenCalled()
     expect((adapter as any).translationCoordinator).toBeNull()
     expect(subtitlesStore.get(sourceTrackAtom)).toEqual([])
+  })
+
+  it("auto-starts subtitles when this platform's switch is on", async () => {
+    const { adapter } = createAdapter([{ text: "hello", start: 0, end: 500 }])
+    attachScheduler(adapter, false)
+    mocks.getLocalConfig.mockResolvedValue({
+      videoSubtitles: {
+        autoStart: { youtube: true, xcom: false, netflix: false, bilibili: false },
+      },
+    })
+    const toggleSpy = vi
+      .spyOn(adapter as any, "toggleSubtitlesWithSource")
+      .mockImplementation(() => undefined)
+
+    await (adapter as any).tryAutoStartSubtitles()
+
+    expect(toggleSpy).toHaveBeenCalledExactlyOnceWith(true, "auto")
+  })
+
+  it("ignores the switches of other platforms", async () => {
+    const { adapter } = createAdapter([{ text: "hello", start: 0, end: 500 }])
+    attachScheduler(adapter, false)
+    mocks.getLocalConfig.mockResolvedValue({
+      videoSubtitles: { autoStart: { youtube: false, xcom: true, netflix: true, bilibili: true } },
+    })
+    const toggleSpy = vi
+      .spyOn(adapter as any, "toggleSubtitlesWithSource")
+      .mockImplementation(() => undefined)
+
+    await (adapter as any).tryAutoStartSubtitles()
+
+    expect(toggleSpy).not.toHaveBeenCalled()
+  })
+
+  // Netflix answers the track check with a round trip to the page, which can take seconds.
+  it("starts a fresh load without waiting on the fetcher's track check", async () => {
+    const { adapter, subtitlesFetcher } = createAdapter([{ text: "x", start: 0, end: 1 }])
+    subtitlesFetcher.shouldUseSameTrack.mockReturnValue(new Promise(() => {}))
+    subtitlesFetcher.fetch.mockRejectedValue(new Error("boom"))
+    attachScheduler(adapter, true)
+
+    void (adapter as any).startTranslation()
+
+    await vi.waitFor(() => expect(subtitlesFetcher.fetch).toHaveBeenCalledTimes(1))
+  })
+
+  describe("quiet auto-start on X and Bilibili", () => {
+    function attachStartableScheduler(adapter: UniversalVideoAdapter) {
+      let active = false
+      const scheduler = {
+        ...attachScheduler(adapter, false),
+        isActive: vi.fn<() => boolean>(() => active),
+        start: vi.fn<(...args: any[]) => any>(),
+        show: vi.fn<(...args: any[]) => any>(() => {
+          active = true
+        }),
+        hide: vi.fn<(...args: any[]) => any>(() => {
+          active = false
+        }),
+      }
+      ;(adapter as any).subtitlesScheduler = scheduler
+      return scheduler
+    }
+
+    function setUpVideoWithoutSubtitles() {
+      const { adapter, subtitlesFetcher } = createAdapter([])
+      ;(adapter as any).config.platform = "xcom"
+      // X hides its own captions through the text tracks, not a selector.
+      delete (adapter as any).config.selectors.nativeSubtitles
+      subtitlesFetcher.hasAvailableSubtitles.mockResolvedValue(false)
+      const scheduler = attachStartableScheduler(adapter)
+      const autoStart = () =>
+        (adapter as any).switchSubtitlesFetcher(SUBTITLES_SOURCE.NATIVE, { quiet: true })
+      return { adapter, scheduler, subtitlesFetcher, autoStart }
+    }
+
+    it("turns back off without a word when the video has no subtitles", async () => {
+      const { scheduler, autoStart } = setUpVideoWithoutSubtitles()
+
+      await autoStart()
+
+      // Never shown, so the toggle does not flash ON while the video is checked.
+      expect(scheduler.show).not.toHaveBeenCalled()
+      expect(scheduler.setState).not.toHaveBeenCalledWith("loading", expect.anything())
+      expect(scheduler.setState).not.toHaveBeenCalledWith("error", expect.anything())
+      expect(scheduler.isActive()).toBe(false)
+    })
+
+    it("stays quiet when a subtitle track turns out to be empty", async () => {
+      const { scheduler, subtitlesFetcher, autoStart } = setUpVideoWithoutSubtitles()
+      subtitlesFetcher.hasAvailableSubtitles.mockResolvedValue(true)
+
+      await autoStart()
+
+      expect(scheduler.setState).not.toHaveBeenCalledWith("error", expect.anything())
+      expect(scheduler.isActive()).toBe(false)
+    })
+
+    it("stays quiet when the check cannot reach the video", async () => {
+      const { scheduler, subtitlesFetcher, autoStart } = setUpVideoWithoutSubtitles()
+      subtitlesFetcher.hasAvailableSubtitles.mockRejectedValue(
+        new OverlaySubtitlesError("video not found"),
+      )
+
+      await autoStart()
+
+      expect(scheduler.show).not.toHaveBeenCalled()
+      expect(scheduler.setState).not.toHaveBeenCalledWith("error", expect.anything())
+      expect(scheduler.isActive()).toBe(false)
+    })
+
+    it("stays quiet when the video goes missing after the check", async () => {
+      const { scheduler, subtitlesFetcher, autoStart } = setUpVideoWithoutSubtitles()
+      subtitlesFetcher.hasAvailableSubtitles
+        .mockResolvedValueOnce(true)
+        .mockRejectedValueOnce(new VideoNotFoundError())
+
+      await autoStart()
+
+      expect(scheduler.setState).not.toHaveBeenCalledWith("error", expect.anything())
+      expect(scheduler.isActive()).toBe(false)
+    })
+
+    it("tells a reader who asked that the video cannot be reached", async () => {
+      const { adapter, scheduler, subtitlesFetcher } = setUpVideoWithoutSubtitles()
+      subtitlesFetcher.hasAvailableSubtitles.mockRejectedValue(
+        new OverlaySubtitlesError("video not found"),
+      )
+
+      await (adapter as any).switchSubtitlesFetcher(SUBTITLES_SOURCE.NATIVE)
+
+      expect(scheduler.setState).toHaveBeenCalledWith("error", { message: "video not found" })
+    })
+
+    it("turns on once the check finds subtitles", async () => {
+      const { adapter, scheduler, subtitlesFetcher, autoStart } = setUpVideoWithoutSubtitles()
+      subtitlesFetcher.hasAvailableSubtitles.mockResolvedValue(true)
+      const startTranslationSpy = vi
+        .spyOn(adapter as any, "startTranslation")
+        .mockResolvedValue(true)
+
+      await autoStart()
+
+      expect(scheduler.show).toHaveBeenCalled()
+      expect(startTranslationSpy).toHaveBeenCalledWith({ quiet: true })
+    })
+
+    it("keeps a start the reader made while the check ran", async () => {
+      const { adapter, scheduler, subtitlesFetcher, autoStart } = setUpVideoWithoutSubtitles()
+      const check = Promise.withResolvers<boolean>()
+      subtitlesFetcher.hasAvailableSubtitles.mockReturnValueOnce(check.promise)
+      vi.spyOn(adapter as any, "startTranslation").mockResolvedValue(true)
+
+      const quietStart = autoStart()
+      await (adapter as any).switchSubtitlesFetcher(SUBTITLES_SOURCE.NATIVE)
+      check.resolve(false)
+      await quietStart
+
+      expect(scheduler.hide).not.toHaveBeenCalled()
+      expect(scheduler.isActive()).toBe(true)
+    })
+
+    it("drops a check that comes back after a navigation began", async () => {
+      vi.useFakeTimers()
+      const { adapter, subtitlesFetcher, autoStart } = setUpVideoWithoutSubtitles()
+      const check = Promise.withResolvers<boolean>()
+      subtitlesFetcher.hasAvailableSubtitles.mockReturnValue(check.promise)
+      const startTranslationSpy = vi.spyOn(adapter as any, "startTranslation")
+
+      const switching = autoStart()
+      adapter.notifyNavigation()
+      check.resolve(true)
+      await switching
+
+      expect(startTranslationSpy).not.toHaveBeenCalled()
+    })
+
+    it("only goes quiet for an automatic start", () => {
+      const { adapter } = setUpVideoWithoutSubtitles()
+      const switchSpy = vi
+        .spyOn(adapter as any, "switchSubtitlesFetcher")
+        .mockResolvedValue(undefined)
+
+      ;(adapter as any).toggleSubtitlesWithSource(true, "auto")
+      adapter.toggleSubtitlesManually(true)
+
+      expect(switchSpy.mock.calls.map((call) => (call[1] as any).quiet)).toEqual([true, false])
+    })
+
+    it("still tells a reader who asked that the video has none", async () => {
+      const { adapter, scheduler } = setUpVideoWithoutSubtitles()
+
+      await (adapter as any).switchSubtitlesFetcher(SUBTITLES_SOURCE.NATIVE)
+
+      expect(scheduler.setState).toHaveBeenCalledWith("error", {
+        message: new NoSubtitlesError().message,
+      })
+      expect(scheduler.isActive()).toBe(true)
+    })
+  })
+
+  describe("notifyLeave", () => {
+    it("stops the video it was showing when the page leaves the player", () => {
+      const { adapter } = createAdapter([{ text: "hello", start: 0, end: 500 }])
+      const subtitlesScheduler = attachScheduler(adapter, true)
+      const showNativeSubtitlesSpy = vi.spyOn(adapter as any, "showNativeSubtitles")
+
+      adapter.notifyLeave()
+
+      expect(subtitlesScheduler.stop).toHaveBeenCalled()
+      expect(showNativeSubtitlesSpy).toHaveBeenCalled()
+    })
+
+    it("starts nothing again when the page leaves before a navigation resets", async () => {
+      vi.useFakeTimers()
+      const { adapter } = createAdapter([{ text: "hello", start: 0, end: 500 }])
+      attachScheduler(adapter, true)
+      const handleNavigationSpy = vi.spyOn(adapter as any, "handleNavigation")
+
+      adapter.notifyNavigation()
+      adapter.notifyLeave()
+      await vi.advanceTimersByTimeAsync(NAVIGATION_HANDLER_DELAY)
+
+      expect(handleNavigationSpy).not.toHaveBeenCalled()
+    })
+
+    it("backs out of a start still checking for subtitles when the page leaves the player", async () => {
+      const { adapter, subtitlesFetcher } = createAdapter([{ text: "hello", start: 0, end: 500 }])
+      attachScheduler(adapter, false)
+      const check = Promise.withResolvers<boolean>()
+      subtitlesFetcher.hasAvailableSubtitles.mockReturnValue(check.promise)
+      const startTranslationSpy = vi.spyOn(adapter as any, "startTranslation")
+
+      const switching = (adapter as any).switchSubtitlesFetcher(SUBTITLES_SOURCE.NATIVE, {
+        quiet: true,
+      })
+      adapter.notifyLeave()
+      check.resolve(true)
+      await switching
+
+      expect(startTranslationSpy).not.toHaveBeenCalled()
+    })
+
+    it("builds no session for a start the page leaves while the provider resolves", async () => {
+      const { adapter } = createAdapter([{ text: "hello", start: 0, end: 500 }])
+      attachScheduler(adapter, true)
+      await (adapter as any).getOrLoadSourceSubtitles()
+      ;(adapter as any).sessionSubtitles = (adapter as any).sourceSubtitles
+      const startSpy = vi
+        .spyOn(TranslationCoordinator.prototype, "start")
+        .mockImplementation(() => undefined)
+      const provider = Promise.withResolvers<null>()
+      mocks.resolveSubtitlesProviderRef.mockReturnValueOnce(provider.promise)
+
+      const processing = (adapter as any).processTranslatedSubtitles()
+      adapter.notifyLeave()
+      provider.resolve(null)
+      await processing
+
+      expect(startSpy).not.toHaveBeenCalled()
+      expect((adapter as any).translationCoordinator).toBeNull()
+
+      startSpy.mockRestore()
+    })
+
+    it("backs out of a start whose track loads after the page leaves the player", async () => {
+      const { adapter, subtitlesFetcher } = createAdapter([])
+      attachScheduler(adapter, true)
+      const track = Promise.withResolvers<Array<{ text: string; start: number; end: number }>>()
+      subtitlesFetcher.fetch.mockReturnValueOnce(track.promise)
+      const processSpy = vi.spyOn(adapter as any, "processTranslatedSubtitles")
+
+      const starting = (adapter as any).startTranslation()
+      await vi.waitFor(() => expect(subtitlesFetcher.fetch).toHaveBeenCalled())
+      adapter.notifyLeave()
+      track.resolve([{ text: "hello", start: 0, end: 500 }])
+
+      await expect(starting).resolves.toBe(false)
+      expect(processSpy).not.toHaveBeenCalled()
+    })
+
+    it("drops the session of the video it leaves", () => {
+      const { adapter } = createAdapter([{ text: "hello", start: 0, end: 500 }])
+      attachScheduler(adapter, true)
+      const coordinator = { stop: vi.fn<() => void>() }
+      ;(adapter as any).translationCoordinator = coordinator
+      ;(adapter as any).sessionProcessedFragments = [{ text: "hello", start: 0, end: 500 }]
+      subtitlesStore.set(sourceTrackAtom, [{ text: "hello", start: 0, end: 500 }])
+
+      adapter.notifyLeave()
+
+      expect(coordinator.stop).toHaveBeenCalled()
+      expect((adapter as any).translationCoordinator).toBeNull()
+      expect((adapter as any).sessionProcessedFragments).toEqual([])
+      expect(subtitlesStore.get(sourceTrackAtom)).toEqual([])
+    })
+
+    it("takes the translate button off when the page leaves the player", () => {
+      const { adapter } = createAdapter([])
+      const button = {} as HTMLElement
+      vi.stubGlobal("document", {
+        title: "Test video",
+        querySelector: vi.fn<(...args: any[]) => any>(() => null),
+        getElementById: vi.fn<(id: string) => HTMLElement | null>((id) =>
+          id === TRANSLATE_BUTTON_CONTAINER_ID ? button : null,
+        ),
+      })
+
+      adapter.notifyLeave()
+
+      expect(mocks.removeReactShadowHost).toHaveBeenCalledWith(button)
+    })
+
+    describe("an init still waiting on a player the page left", () => {
+      function fakeVideo() {
+        return {
+          addEventListener: vi.fn<(...args: any[]) => any>(),
+          removeEventListener: vi.fn<(...args: any[]) => any>(),
+          currentTime: 0,
+          readyState: 4,
+        }
+      }
+
+      // Holds the video lookup until the returned call finds the video; other lookups find nothing.
+      function holdVideoLookup() {
+        const lookup = Promise.withResolvers<unknown>()
+        mocks.waitForElement.mockImplementation((selector: string) =>
+          selector === "video" ? lookup.promise : Promise.resolve(null),
+        )
+        return () => lookup.resolve(fakeVideo())
+      }
+
+      afterEach(() => {
+        mocks.waitForElement.mockReset()
+      })
+
+      it("builds no scheduler and reports nothing missing", async () => {
+        const { adapter } = createAdapter([])
+        const lookup = Promise.withResolvers<unknown>()
+        mocks.waitForElement.mockReturnValueOnce(lookup.promise)
+
+        const waiting = (adapter as any).initializeScheduler()
+        adapter.notifyLeave()
+        lookup.resolve(null)
+        await waiting
+
+        expect(mocks.addToast).not.toHaveBeenCalled()
+        expect((adapter as any).subtitlesScheduler).toBeNull()
+      })
+
+      it("leaves the scheduler to the init after a navigation reset", async () => {
+        const { adapter } = createAdapter([])
+        const oldLookup = Promise.withResolvers<unknown>()
+        const newLookup = Promise.withResolvers<unknown>()
+        mocks.waitForElement
+          .mockReturnValueOnce(oldLookup.promise)
+          .mockReturnValueOnce(newLookup.promise)
+        const oldVideo = fakeVideo()
+        const newVideo = fakeVideo()
+
+        const first = (adapter as any).initializeScheduler()
+        ;(adapter as any).resetForNavigation()
+        const second = (adapter as any).initializeScheduler()
+        oldLookup.resolve(oldVideo)
+        newLookup.resolve(newVideo)
+        await Promise.all([first, second])
+
+        expect(oldVideo.addEventListener).not.toHaveBeenCalled()
+        expect((adapter as any).subtitlesScheduler.getVideoElement()).toBe(newVideo)
+      })
+
+      it("leaves the auto-start to the init that follows the player back", async () => {
+        const { adapter } = createAdapter([])
+        const findVideo = holdVideoLookup()
+        const autoStartSpy = vi.spyOn(adapter as any, "tryAutoStartSubtitles")
+
+        const initializing = adapter.initialize()
+        adapter.notifyLeave()
+        findVideo()
+        await initializing
+
+        expect(autoStartSpy).not.toHaveBeenCalled()
+        expect(mocks.addToast).not.toHaveBeenCalled()
+      })
+
+      it("still listens for navigations after the page left it", async () => {
+        const { adapter } = createAdapter([])
+        ;(adapter as any).config.events = {
+          navigateStart: "nav-start",
+          navigateFinish: "nav-finish",
+        }
+        const addEventListener = vi.fn<(...args: any[]) => any>()
+        vi.stubGlobal("window", { addEventListener })
+        const findVideo = holdVideoLookup()
+
+        const initializing = adapter.initialize()
+        adapter.notifyLeave()
+        findVideo()
+        await initializing
+
+        expect(addEventListener.mock.calls.map(([type]) => type)).toEqual([
+          "nav-start",
+          "nav-finish",
+        ])
+      })
+
+      it("starts nothing for a navigation the page left before its video came", async () => {
+        const { adapter } = createAdapter([])
+        const findVideo = holdVideoLookup()
+        const autoStartSpy = vi.spyOn(adapter as any, "tryAutoStartSubtitles")
+        ;(adapter as any).hasPendingNavigationReset = true
+
+        const navigating = (adapter as any).handleNavigation()
+        adapter.notifyLeave()
+        findVideo()
+        await navigating
+
+        expect(autoStartSpy).not.toHaveBeenCalled()
+        expect((adapter as any).subtitlesScheduler).toBeNull()
+      })
+
+      it("starts nothing when the page leaves while it reads the config", async () => {
+        const { adapter } = createAdapter([])
+        const configRead = Promise.withResolvers<unknown>()
+        mocks.getLocalConfig.mockReturnValueOnce(configRead.promise)
+        const toggleSpy = vi
+          .spyOn(adapter as any, "toggleSubtitlesWithSource")
+          .mockImplementation(() => undefined)
+
+        const starting = (adapter as any).tryAutoStartSubtitles()
+        adapter.notifyLeave()
+        configRead.resolve({ videoSubtitles: { autoStart: { youtube: true } } })
+        await starting
+
+        expect(toggleSpy).not.toHaveBeenCalled()
+      })
+    })
   })
 })

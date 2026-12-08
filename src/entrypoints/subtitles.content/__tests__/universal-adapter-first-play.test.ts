@@ -6,7 +6,10 @@ import { UniversalVideoAdapter } from "../universal-adapter"
 vi.mock("@/utils/config/storage", () => ({
   getLocalConfig: async () => ({
     ...DEFAULT_CONFIG,
-    videoSubtitles: { ...DEFAULT_CONFIG.videoSubtitles, autoStart: true },
+    videoSubtitles: {
+      ...DEFAULT_CONFIG.videoSubtitles,
+      autoStart: { ...DEFAULT_CONFIG.videoSubtitles.autoStart, youtube: true },
+    },
   }),
 }))
 vi.mock("../renderer/render-translate-button", () => ({
@@ -25,6 +28,7 @@ describe("嵌入视频首次自动开启", () => {
   it("用户在首次播放前关闭字幕后，不被自动开启覆盖", async () => {
     const adapter = new UniversalVideoAdapter({
       config: {
+        platform: "youtube",
         embedded: true,
         selectors: {
           video: "video",
@@ -57,6 +61,7 @@ describe("嵌入视频首次自动开启", () => {
     document.querySelector(".controls")!.remove()
     const adapter = new UniversalVideoAdapter({
       config: {
+        platform: "youtube",
         embedded: true,
         selectors: {
           video: "video",

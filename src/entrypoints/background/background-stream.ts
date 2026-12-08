@@ -291,7 +291,7 @@ function withRequestErrorMeta<T extends Error>(
   meta: {
     statusCode?: number
     isRetryable: boolean
-    kind: "rate-limit" | "bad-request" | "access-denied"
+    kind: "rate-limit" | "bad-request" | "access-denied" | "output-length-limit"
   },
 ): T {
   // Keep enumerable top-level fields as well as the symbol metadata. This is
@@ -437,7 +437,10 @@ function validateFinishedStream(hasFinish: boolean, finishReason: string | undef
   }
 
   if (finishReason === "length") {
-    throw new BackgroundStreamError("output_validation_failed", aiOutputLengthLimitErrorMessage)
+    throw withRequestErrorMeta(
+      new BackgroundStreamError("output_validation_failed", aiOutputLengthLimitErrorMessage),
+      { isRetryable: false, kind: "output-length-limit" },
+    )
   }
 }
 

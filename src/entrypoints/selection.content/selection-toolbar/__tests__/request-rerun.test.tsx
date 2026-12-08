@@ -13,7 +13,7 @@ import { TooltipProvider } from "@/components/ui/base-ui/tooltip"
 import { isLLMProviderConfig } from "@/types/config/provider"
 import { configAtom } from "@/utils/atoms/config"
 import { DEFAULT_CONFIG } from "@/utils/constants/config"
-import { DEFAULT_PROVIDER_CONFIG } from "@/utils/constants/providers"
+import { DEFAULT_PROVIDER_CONFIG, GOOGLE_TRANSLATE_PROVIDER_ID } from "@/utils/constants/providers"
 import { getBuiltInDictionaryAction } from "@/utils/custom-actions"
 import { buildContextSnapshot, createRangeSnapshot, normalizeSelectedText } from "../../utils"
 import { isSelectionToolbarHiddenUntilReloadAtom, setSelectionStateAtom } from "../atoms"
@@ -306,15 +306,18 @@ vi.mock("../translate-button/translation-content", () => ({
   TranslationContent: ({
     selectionContent,
     translatedText,
+    targetLanguage,
     isTranslating,
   }: {
     selectionContent: string | null | undefined
     translatedText: string | undefined
+    targetLanguage: string
     isTranslating: boolean
   }) => (
     <div data-testid="translation-content">
       <span data-testid="translation-selection">{selectionContent}</span>
       <span data-testid="translation-result">{translatedText ?? ""}</span>
+      <span data-testid="translation-language">{targetLanguage}</span>
       <span data-testid="translation-status">{String(isTranslating)}</span>
     </div>
   ),
@@ -752,6 +755,8 @@ describe("selection toolbar requests", () => {
     await waitFor(() => {
       expect(screen.getByTestId("translation-status").textContent).toBe("false")
     })
+    // Speaking the translation uses the voice for the language it is in.
+    expect(screen.getByTestId("translation-language").textContent).toBe("jpn")
   })
 
   it("renders the translation tooltip as non-interactive and closes it on hover leave", async () => {
@@ -1101,6 +1106,35 @@ describe("selection toolbar requests", () => {
     })
 
     expect(screen.getByTestId("translation-result").textContent).toBe("Selected text")
+  })
+
+  // #2466: Google collapsed the newlines of a multi-paragraph selection, and
+  // its zh-TW model then cut the run-on text short after the second paragraph.
+  it("asks translate providers to keep a multi-paragraph selection's line breaks", async () => {
+    translateTextCoreMock.mockResolvedValue("第一段。\n\n第二段。")
+    getOrCreateWebPageContextMock.mockResolvedValue(null)
+
+    const config = cloneConfig(DEFAULT_CONFIG)
+    setSelectionToolbarTranslateProvider(config, GOOGLE_TRANSLATE_PROVIDER_ID)
+    const store = createStore()
+    store.set(configAtom, config)
+    setSelectionState(store, { text: "First paragraph.\n\nSecond paragraph." })
+    renderWithProviders(<TranslateButton />, store)
+
+    fireEvent.click(screen.getByRole("button", { name: "action.translation" }))
+
+    await waitFor(() => {
+      expect(translateTextCoreMock).toHaveBeenCalledTimes(1)
+    })
+    expect(translateTextCoreMock.mock.calls[0]?.[0]).toMatchObject({
+      text: "First paragraph.\n\nSecond paragraph.",
+      providerConfig: expect.objectContaining({ provider: "google-translate" }),
+      preserveLineBreaks: true,
+    })
+
+    await waitFor(() => {
+      expect(screen.getByTestId("translation-status").textContent).toBe("false")
+    })
   })
 
   it("opens selection translation from the context menu and tracks the context-menu surface", async () => {

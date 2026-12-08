@@ -30,6 +30,7 @@ function isYoutubeAdPlaying(playerContainer: HTMLElement): boolean {
 
 const YOUTUBE_MODE_CONFIGS: Record<YoutubeMode, PlatformConfig> = {
   watch: {
+    platform: "youtube",
     embedded: false,
     selectors: {
       video: "#movie_player.html5-video-player video.html5-main-video",
@@ -54,6 +55,7 @@ const YOUTUBE_MODE_CONFIGS: Record<YoutubeMode, PlatformConfig> = {
   },
 
   embed: {
+    platform: "youtube",
     embedded: true,
     selectors: {
       video: "#movie_player.html5-video-player video.html5-main-video",
@@ -78,6 +80,7 @@ const YOUTUBE_MODE_CONFIGS: Record<YoutubeMode, PlatformConfig> = {
   },
 
   shorts: {
+    platform: "youtube",
     embedded: true,
     silentErrors: true,
     containerShrinkRatio: (container) => {

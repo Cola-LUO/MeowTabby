@@ -275,6 +275,11 @@ async function translateWithStandardProvider({
     enableAIContentAware: translateRequest.enableAIContentAware,
     extraHashTags: ["selectionTranslation"],
     webPageContext,
+    // Selection.toString() only puts a newline where the page shows a line
+    // break (a <br>, a new block, a pre-wrap newline), so every one is
+    // structure. Google's transport collapses unprotected newlines, and on
+    // the resulting run-on text its zh-TW model can stop mid-text (#2466).
+    preserveLineBreaks: true,
   })
 
   return translatedText
@@ -761,6 +766,7 @@ export function SelectionTranslationProvider({ children }: { children: ReactNode
             <TranslationContent
               selectionContent={selectionText}
               translatedText={translatedText}
+              targetLanguage={translateRequest.language.targetCode}
               isTranslating={isTranslating}
               thinking={thinking}
             />

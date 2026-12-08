@@ -1,5 +1,6 @@
 import type { ControlsConfig, PlatformConfig } from "@/entrypoints/subtitles.content/platforms"
 import type { AnalyticsSurface, FeatureUsageContext } from "@/types/analytics"
+import type { SubtitlesPlatform } from "@/types/config/subtitles"
 import type { SubtitlesSource } from "@/utils/constants/subtitles"
 import type { SubtitlesFetcher } from "@/utils/subtitles/fetchers/types"
 import type { SubtitlesVideoContext } from "@/utils/subtitles/processor/translator"
@@ -21,7 +22,8 @@ import { waitForElement } from "@/utils/dom/wait-for-element"
 import { i18n } from "@/utils/i18n"
 import { canProviderRefGenerateText } from "@/utils/providers/provider-ref"
 import { resolveProviderRefForCapability } from "@/utils/providers/provider-registry"
-import { OverlaySubtitlesError, ToastSubtitlesError } from "@/utils/subtitles/errors"
+import { removeReactShadowHost } from "@/utils/react-shadow-host/create-shadow-host"
+import { NoSubtitlesError, ToastSubtitlesError, VideoNotFoundError } from "@/utils/subtitles/errors"
 import { optimizeSubtitles } from "@/utils/subtitles/processor/optimizer"
 import {
   buildSubtitlesSummaryContextHash,
@@ -54,6 +56,18 @@ const TOGGLE_SOURCE_SURFACE: Record<SubtitlesToggleSource, AnalyticsSurface> = {
   manual: ANALYTICS_SURFACE.VIDEO_SUBTITLES,
   auto: ANALYTICS_SURFACE.VIDEO_SUBTITLES_AUTO,
   shortcut: ANALYTICS_SURFACE.SHORTCUT,
+}
+
+/**
+ * Sites where most videos have no captions: auto-start on one of those leaves
+ * no loading pill or error behind, and the toggle falls back to off.
+ */
+const QUIET_AUTO_START_PLATFORMS: ReadonlySet<SubtitlesPlatform> = new Set(["xcom", "bilibili"])
+
+interface SubtitlesStartOptions {
+  analyticsContext?: FeatureUsageContext
+  /** Stay silent when the video has no subtitles; see `QUIET_AUTO_START_PLATFORMS`. */
+  quiet?: boolean
 }
 
 type SubtitlesFetcherFactories = {
@@ -101,6 +115,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
   private subtitlesSummaryContextHash: string | null = null
   private adObserver: MutationObserver | null = null
   private observedAdPlayer: HTMLElement | null = null
+  private navigationVideoId: string | null
 
   get embedded() {
     return this.config.embedded
@@ -111,8 +126,9 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
   }
 
   get videoIdChanged() {
-    const currentVideoId = this.config.getVideoId?.()
-    return !!(this.sessionVideoId && currentVideoId && currentVideoId !== this.sessionVideoId)
+    const currentVideoId = this.config.getVideoId?.() ?? null
+    const knownVideoId = this.navigationVideoId ?? this.sessionVideoId ?? this.sourceVideoId
+    return knownVideoId !== null && currentVideoId !== knownVideoId
   }
 
   constructor({
@@ -123,31 +139,40 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
     fetchers: SubtitlesFetcherFactories
   }) {
     this.config = config
+    this.navigationVideoId = config.getVideoId?.() ?? null
     this.fetchers = fetchers
     this.fetcher = fetchers.native()
   }
 
   private destroyed = false
+  private playerGeneration = 0
   private firstPlayController: AbortController | null = null
 
   async initialize() {
     if (this.destroyed) return
     this.initializeTranslatedSubtitlesDownloader()
     void this.restorePosition()
+    await this.attachPlayer()
+    if (!this.destroyed) this.setupNavigationListeners()
+  }
+
+  private async attachPlayer() {
+    const generation = this.playerGeneration
     void this.renderTranslateButton()
 
     await this.initializeScheduler()
-    if (this.destroyed) return
+    // Left or reset while it waited: the init that follows the player starts subtitles.
+    if (this.isPlayerSuperseded(generation)) return
     this.setupAdObserver()
     await this.tryAutoStartSubtitles()
-    if (!this.destroyed) this.setupNavigationListeners()
   }
 
   destroy() {
     if (this.destroyed) return
     this.destroyed = true
     this.switchOperationId++
-    this.firstPlayController?.abort()
+    this.playerGeneration++
+    this.cancelFirstPlayStart()
     const { events } = this.config
     if (events.navigateStart)
       window.removeEventListener(events.navigateStart, this.handleNavigationStart)
@@ -157,14 +182,27 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
     this.clearRuntimeSession()
     this.clearSourceCache()
     this.fetcher.cleanup()
+    this.removeTranslateButton()
+  }
+
+  private removeTranslateButton() {
     const button = document.getElementById(TRANSLATE_BUTTON_CONTAINER_ID)
-    ;(button as any)?.__reactShadowContainerCleanup?.()
-    button?.remove()
+    if (button) removeReactShadowHost(button)
+  }
+
+  private isPlayerSuperseded(generation: number) {
+    return this.destroyed || generation !== this.playerGeneration
+  }
+
+  private isSuperseded(operationId: number) {
+    return this.destroyed || operationId !== this.switchOperationId
   }
 
   getControlsConfig(): ControlsConfig | undefined {
     return this.config.controls
   }
+
+  getVideoElement = () => this.subtitlesScheduler?.getVideoElement() ?? null
 
   toggleSubtitlesManually = (enabled: boolean) => {
     this.toggleSubtitlesWithSource(enabled, "manual")
@@ -216,8 +254,9 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
   }
 
   private resetForNavigation() {
-    this.firstPlayController?.abort()
+    this.cancelFirstPlayStart()
     this.switchOperationId++
+    this.playerGeneration++
     this.clearNavigationReinitTimeout()
     this.teardownAdObserver()
     this.destroyScheduler()
@@ -228,6 +267,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
     subtitlesStore.set(subtitlesSettingsPanelOpenAtom, false)
     subtitlesStore.set(subtitlesSettingsPanelViewAtom, ROOT_VIEW)
     this.showNativeSubtitles()
+    this.navigationVideoId = this.config.getVideoId?.() ?? null
     void this.restorePosition()
   }
 
@@ -238,12 +278,13 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
   }
 
   private async initializeScheduler() {
+    const generation = this.playerGeneration
     const video = (await waitForElement(
       this.config.selectors.video,
       (el) => !!el.closest(this.config.selectors.playerContainer),
     )) as HTMLVideoElement | null
 
-    if (this.destroyed) return
+    if (this.isPlayerSuperseded(generation)) return
     if (!video) {
       toastManager.add({ type: "error", title: i18n.t("subtitles.errors.videoNotFound") })
       return
@@ -257,23 +298,25 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
   private async getOrLoadSourceSubtitles(): Promise<SubtitlesFragment[]> {
     const operationId = this.switchOperationId
     const currentVideoId = this.config.getVideoId?.() ?? null
-    const useSameTrack = await this.fetcher.shouldUseSameTrack()
+    // Asking the fetcher can cost a round trip to the page, so skip it when nothing is cached.
+    const hasCachedSource = this.sourceVideoId === currentVideoId && this.sourceSubtitles.length > 0
+    const useSameTrack = hasCachedSource && (await this.fetcher.shouldUseSameTrack())
     if (!this.isCurrentOperation(operationId)) return []
 
-    if (useSameTrack && this.sourceVideoId === currentVideoId && this.sourceSubtitles.length > 0) {
+    if (useSameTrack) {
       return this.sourceSubtitles
     }
 
     const hasSubtitles = await this.fetcher.hasAvailableSubtitles()
     if (!this.isCurrentOperation(operationId)) return []
     if (!hasSubtitles) {
-      throw new OverlaySubtitlesError(i18n.t("subtitles.errors.noSubtitlesFound"))
+      throw new NoSubtitlesError()
     }
 
     const subtitles = await this.fetcher.fetch()
     if (!this.isCurrentOperation(operationId)) return []
     if (subtitles.length === 0) {
-      throw new OverlaySubtitlesError(i18n.t("subtitles.errors.noSubtitlesFound"))
+      throw new NoSubtitlesError()
     }
 
     this.sourceVideoId = currentVideoId
@@ -313,7 +356,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
 
   private clearVisibleStateForNavigation() {
     this.switchOperationId++
-    this.firstPlayController?.abort()
+    this.cancelFirstPlayStart()
     this.clearNavigationReinitTimeout()
     this.teardownAdObserver()
     this.translatedSubtitlesDownloader?.dispose()
@@ -366,6 +409,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
   }
 
   notifyNavigation() {
+    if (this.destroyed) return
     this.hasPendingNavigationReset = true
     this.clearVisibleStateForNavigation()
 
@@ -376,19 +420,29 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
     }, NAVIGATION_HANDLER_DELAY)
   }
 
+  /** The page left the player for one with no video: stop its work and start nothing. */
+  notifyLeave() {
+    if (this.destroyed) return
+    this.switchOperationId++
+    this.playerGeneration++
+    this.trackChangeRefreshPromise = null
+    this.hasPendingNavigationReset = false
+    this.clearVisibleStateForNavigation()
+    // No reset follows to drop the session, and a toggle would resume it on a player that is gone.
+    this.clearRuntimeSession()
+    // Its controls may stay hidden or vanish; the next player gets a button of its own.
+    this.removeTranslateButton()
+  }
+
   private async handleNavigation() {
-    if (!this.hasPendingNavigationReset || !this.videoIdChanged) {
+    // A -> B -> A still needs to restore the state torn down at navigation start.
+    if (!this.hasPendingNavigationReset || this.destroyed) {
       return
     }
 
     this.hasPendingNavigationReset = false
     this.resetForNavigation()
-    void this.renderTranslateButton()
-
-    await this.initializeScheduler()
-    if (this.destroyed) return
-    this.setupAdObserver()
-    await this.tryAutoStartSubtitles()
+    await this.attachPlayer()
   }
 
   private setupAdObserver() {
@@ -451,8 +505,9 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
       return
     }
 
+    const generation = this.playerGeneration
     const container = await waitForElement(controlsBar)
-    if (this.destroyed) return
+    if (this.isPlayerSuperseded(generation)) return
     if (!container) {
       if (!this.config.embedded) {
         toastManager.add({
@@ -463,10 +518,15 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
       return
     }
 
-    const existingButton = container.querySelector(`#${TRANSLATE_BUTTON_CONTAINER_ID}`)
-    existingButton?.remove()
+    const existingButton = container.querySelector<HTMLElement>(`#${TRANSLATE_BUTTON_CONTAINER_ID}`)
+    if (existingButton) {
+      removeReactShadowHost(existingButton)
+    }
 
-    const toggleButton = renderSubtitlesTranslateButton({ adapter: this })
+    const toggleButton = renderSubtitlesTranslateButton({
+      adapter: this,
+      height: this.config.translateButtonHeight,
+    })
 
     if (this.config.embedded) {
       container.appendChild(toggleButton)
@@ -476,9 +536,10 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
   }
 
   private async tryAutoStartSubtitles() {
+    const generation = this.playerGeneration
     const config = await getLocalConfig()
-    if (this.destroyed) return
-    const autoStart = config?.videoSubtitles?.autoStart ?? false
+    if (this.isPlayerSuperseded(generation)) return
+    const autoStart = config?.videoSubtitles?.autoStart?.[this.config.platform] ?? false
 
     if (!autoStart) return
 
@@ -486,44 +547,44 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
       const video = this.subtitlesScheduler?.getVideoElement()
       if (!video) return
 
-      const start = () => {
-        video.removeEventListener("playing", start)
-        this.toggleSubtitlesWithSource(true, "auto")
-      }
-
-      if (!video.paused) {
-        this.toggleSubtitlesWithSource(true, "auto")
-      } else {
-        this.firstPlayController?.abort()
+      if (video.paused) {
+        this.cancelFirstPlayStart()
         this.firstPlayController = new AbortController()
-        video.addEventListener("playing", start, {
+        video.addEventListener("playing", () => this.toggleSubtitlesWithSource(true, "auto"), {
           once: true,
           signal: this.firstPlayController.signal,
         })
+        return
       }
-      return
     }
 
     this.toggleSubtitlesWithSource(true, "auto")
   }
 
+  // A choice the reader makes before the first play outranks the automatic start.
+  private cancelFirstPlayStart() {
+    this.firstPlayController?.abort()
+    this.firstPlayController = null
+  }
+
   private toggleSubtitlesWithSource(enabled: boolean, source: SubtitlesToggleSource) {
     if (this.destroyed) return
-    if (source !== "auto") this.firstPlayController?.abort()
-    this.handleToggleSubtitles(
-      enabled,
-      enabled
+    if (source !== "auto") this.cancelFirstPlayStart()
+    this.handleToggleSubtitles(enabled, {
+      analyticsContext: enabled
         ? createFeatureUsageContext(
             ANALYTICS_FEATURE.VIDEO_SUBTITLES,
             TOGGLE_SOURCE_SURFACE[source],
           )
         : undefined,
-    )
+      // Only an automatic start goes quiet: a reader who asked still hears why nothing came.
+      quiet: source === "auto" && QUIET_AUTO_START_PLATFORMS.has(this.config.platform),
+    })
   }
 
-  private handleToggleSubtitles(enabled: boolean, analyticsContext?: FeatureUsageContext) {
+  private handleToggleSubtitles(enabled: boolean, options: SubtitlesStartOptions = {}) {
     if (enabled) {
-      void this.switchSubtitlesFetcher(SUBTITLES_SOURCE.NATIVE, analyticsContext)
+      void this.switchSubtitlesFetcher(SUBTITLES_SOURCE.NATIVE, options)
     } else {
       this.switchOperationId++
       this.subtitlesScheduler?.hide()
@@ -534,10 +595,10 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
 
   private async switchSubtitlesFetcher(
     next: SubtitlesSource,
-    analyticsContext?: FeatureUsageContext,
+    options: SubtitlesStartOptions = {},
   ): Promise<void> {
     const make = this.fetchers[next]
-    if (!make) {
+    if (!make || this.destroyed) {
       return
     }
 
@@ -552,11 +613,23 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
       this.clearRuntimeSession()
     }
 
+    // Showing first would flash the toggle ON on every captionless video.
+    if (options.quiet) {
+      // Nobody asked for an automatic start, so one that cannot reach the video stays quiet too.
+      const hasSubtitles = await this.fetcher.hasAvailableSubtitles().catch(() => false)
+      // The check can wait seconds for cues; a toggle or a navigation since then starts its own.
+      if (this.isSuperseded(operationId) || this.hasPendingNavigationReset) return
+      if (!hasSubtitles) {
+        this.handleToggleSubtitles(false)
+        return
+      }
+    }
+
     this.subtitlesScheduler?.start()
     this.subtitlesScheduler?.show()
     this.hideNativeSubtitles()
 
-    await this.startTranslation(analyticsContext)
+    await this.startTranslation(options)
     // A newer switch or a navigation invalidated this run; anything acting on
     // the result below would touch a session that is no longer current.
     if (operationId !== this.switchOperationId) {
@@ -585,6 +658,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
   }
 
   private showNativeSubtitles() {
+    this.fetcher.showNativeSubtitles?.()
     if (!this.isNativeSubtitlesHidden) {
       return
     }
@@ -595,7 +669,8 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
   }
 
   private hideNativeSubtitles() {
-    if (this.isNativeSubtitlesHidden) {
+    this.fetcher.hideNativeSubtitles?.()
+    if (this.isNativeSubtitlesHidden || !this.config.selectors.nativeSubtitles) {
       return
     }
 
@@ -622,7 +697,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
     return !this.destroyed && operationId === this.switchOperationId
   }
 
-  private async startTranslation(analyticsContext?: FeatureUsageContext) {
+  private async startTranslation({ analyticsContext, quiet = false }: SubtitlesStartOptions = {}) {
     const operationId = this.switchOperationId
     let providerAnalytics = UNKNOWN_FEATURE_PROVIDER
 
@@ -647,10 +722,11 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
         this.sessionProcessedFragments.length > 0 && this.sessionVideoId === currentVideoId
       this.sessionVideoId = currentVideoId
 
-      const useSameTrack = await this.fetcher.shouldUseSameTrack()
+      // Only a running session can be resumed, so a fresh start skips the track check.
+      const useSameTrack = hasCurrentSession && (await this.fetcher.shouldUseSameTrack())
       if (!this.isCurrentOperation(operationId)) return false
 
-      if (useSameTrack && hasCurrentSession) {
+      if (useSameTrack) {
         // Translated sessions create a coordinator; passthrough sessions only cache rendered fragments.
         if (this.translationCoordinator) {
           // Clear failed states to allow retry on resume
@@ -677,7 +753,10 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
       this.sessionVideoId = currentVideoId
       this.subtitlesScheduler?.reset()
 
-      this.subtitlesScheduler?.setState("loading")
+      // A quiet start stays invisible until there is something to show.
+      if (!quiet) {
+        this.subtitlesScheduler?.setState("loading")
+      }
 
       await this.getOrLoadSourceSubtitles()
       if (!this.isCurrentOperation(operationId)) return false
@@ -690,8 +769,8 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
       } else {
         if (analyticsContext) void recordTranslationUse()
         await this.processTranslatedSubtitles()
+        if (!this.isCurrentOperation(operationId)) return false
       }
-      if (!this.isCurrentOperation(operationId)) return false
       if (analyticsContext) {
         void trackFeatureUsed({
           ...analyticsContext,
@@ -702,6 +781,15 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
       return true
     } catch (error) {
       if (!this.isCurrentOperation(operationId)) return false
+      // Not a failure: the video has none, or an automatic start lost it. Skipping analytics
+      // too, since on a quiet site this is most videos and nothing actually ran.
+      if (quiet && (error instanceof NoSubtitlesError || error instanceof VideoNotFoundError)) {
+        if (operationId === this.switchOperationId) {
+          this.handleToggleSubtitles(false)
+        }
+        return false
+      }
+
       if (analyticsContext) {
         void trackFeatureUsed({
           ...analyticsContext,
@@ -790,7 +878,7 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
 
     const useAiSegmentation = !!config?.videoSubtitles?.aiSegmentation
 
-    this.sessionProcessedFragments = [...this.sourceProcessedSubtitles]
+    const sessionFragments = [...this.sourceProcessedSubtitles]
 
     // Source track for display fallback; scheduler only receives translated cues
     // later. Published before the provider resolve below, which none of this
@@ -799,13 +887,14 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
     // flow — so sequencing it second made the original captions wait on a round
     // trip they never needed, and a hung request (backgroundFetch carries no
     // timeout) left the player in "loading" showing nothing at all.
-    this.publishSourceTrack(this.sessionProcessedFragments)
+    this.publishSourceTrack(sessionFragments)
 
     // Resolved once per session; the cache key needs the same identity the
     // background will use, and a hosted ref costs one status fetch here rather
     // than one per fragment.
     const providerRef = config ? await resolveSubtitlesProviderRef(config, "videoSubtitles") : null
     if (!this.isCurrentOperation(operationId)) return
+    this.sessionProcessedFragments = sessionFragments
 
     const videoContext: SubtitlesVideoContext = {
       videoTitle: document.title || "",

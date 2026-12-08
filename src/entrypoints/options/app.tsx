@@ -92,6 +92,11 @@ const ExtensionActivationPage = lazy(() =>
     default: module.ExtensionActivationPage,
   })),
 )
+const SubtitlesAutoStartPage = lazy(() =>
+  import("./pages/video-subtitles/preference/auto-start-page").then((module) => ({
+    default: module.SubtitlesAutoStartPage,
+  })),
+)
 const SubtitlesStylePage = lazy(() =>
   import("./pages/video-subtitles/subtitles-style/style-editor").then((module) => ({
     default: module.SubtitlesStylePage,
@@ -134,6 +139,7 @@ const ROUTE_COMPONENTS: Record<RoutePath, ComponentType> = {
     NeverAutoTranslateWebsitesPage,
   "/page-translation/translation-control/site-rules": SiteRulesPage,
   "/page-translation/translation-queue": TranslationQueuePage,
+  "/video-subtitles/auto-start": SubtitlesAutoStartPage,
   "/video-subtitles/style": SubtitlesStylePage,
   "/video-subtitles/prompts": SubtitlesCustomPromptsPage,
   "/video-subtitles/subtitles-queue": SubtitlesQueuePage,

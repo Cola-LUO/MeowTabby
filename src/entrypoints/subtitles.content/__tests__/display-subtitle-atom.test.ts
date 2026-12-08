@@ -12,11 +12,13 @@ import {
   subtitlesStateAtom,
   subtitlesStore,
   subtitlesVisibleAtom,
+  videoLoadingAtom,
 } from "../atoms"
 
 describe("displaySubtitleAtom", () => {
   afterEach(() => {
     subtitlesStore.set(adPlayingAtom, false)
+    subtitlesStore.set(videoLoadingAtom, false)
     subtitlesStore.set(currentSubtitleAtom, null)
     subtitlesStore.set(sourceTrackAtom, [])
     subtitlesStore.set(subtitlesStateAtom, null)
@@ -120,5 +122,14 @@ describe("displaySubtitleAtom", () => {
     expect(subtitlesStore.get(subtitlesShowContentAtom)).toBe(false)
     // User toggle intent stays on.
     expect(subtitlesStore.get(subtitlesVisibleAtom)).toBe(true)
+  })
+
+  it("shows nothing while the video loads new media", () => {
+    // A part switch resets the clock to the start while the old track is still loaded.
+    subtitlesStore.set(currentTimeMsAtom, 0)
+    subtitlesStore.set(sourceTrackAtom, [{ text: "old part", start: 0, end: 1000 }])
+    subtitlesStore.set(videoLoadingAtom, true)
+
+    expect(subtitlesStore.get(displaySubtitleAtom)).toBeNull()
   })
 })

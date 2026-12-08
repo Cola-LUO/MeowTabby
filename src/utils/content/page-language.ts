@@ -5,6 +5,7 @@ import {
   LANG_CODE_ISO6393_OPTIONS,
   LOCALE_TO_ISO6393,
 } from "@read-frog/definitions"
+import { truncateText } from "@/utils/truncate-text"
 import { detectLanguageWithSource } from "./language"
 
 export const PAGE_LANGUAGE_TEXT_SAMPLE_LIMIT = 3000
@@ -144,7 +145,8 @@ function collectPageTextSample(
 
   const doc = root.nodeType === Node.DOCUMENT_NODE ? (root as Document) : root.ownerDocument
 
-  if (!doc?.createTreeWalker) return normalizeTextSample(root.textContent ?? "").slice(0, maxLength)
+  if (!doc?.createTreeWalker)
+    return truncateText(normalizeTextSample(root.textContent ?? ""), maxLength)
 
   const walker = doc.createTreeWalker(root, SHOW_TEXT, {
     acceptNode(node) {
@@ -165,7 +167,7 @@ function collectPageTextSample(
       const remainingLength = maxLength - sample.length - separator.length
       if (remainingLength <= 0) break
 
-      sample += `${separator}${text.slice(0, remainingLength)}`
+      sample += `${separator}${truncateText(text, remainingLength)}`
     }
     currentNode = walker.nextNode()
   }

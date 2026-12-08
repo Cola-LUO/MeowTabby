@@ -1,2 +1,6 @@
+export { bilibiliTrackSource, watchBilibiliTrackChoices } from "./bilibili"
+export { NetflixSubtitlesFetcher } from "./netflix"
+export { TextTrackFetcher } from "./text-track"
+export { TrackSubtitlesFetcher } from "./track"
 export * from "./types"
 export { YoutubeSubtitlesFetcher } from "./youtube"

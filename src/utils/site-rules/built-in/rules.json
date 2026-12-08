@@ -167,7 +167,9 @@
       "span[class='css-1jxf684 r-bcqeeo r-1ttztb7 r-qvutc0 r-poiln3 r-n6v787 r-1cwl3u0']",
       "[data-testid=primaryColumn] [class='css-175oi2r r-kzbkwu r-3pj75a'] > div > span[class='css-1jxf684 r-bcqeeo r-1ttztb7 r-qvutc0 r-poiln3']",
       ".font-chirp.text-body.font-normal",
-      "main [dir=auto].whitespace-pre-wrap"
+      "main [dir=auto].whitespace-pre-wrap",
+      "[data-article-part='title']",
+      "[data-article-part='body']"
     ],
     "forceInlineStyleSelectors": [
       "[data-testid=\"tweetText\"] div.r-xoduu5",
@@ -199,7 +201,10 @@
       "[class='css-175oi2r r-1awozwy r-18u37iz r-1wtj0ep r-6gpygo'],[class='css-175oi2r r-1d09ksm r-18u37iz r-1wbh5a2 r-1471scf'],[class='css-175oi2r r-1kbdv8c r-18u37iz r-1wtj0ep r-1ye8kvj r-1s2bzr4']",
       ".imt-caption-container *",
       "[data-testid=videoComponent]",
-      "main [dir=auto].whitespace-pre-wrap > button"
+      "[dir=auto].whitespace-pre-wrap > button",
+      ".x-article-code",
+      "[data-article-part='body'] article .x-middot-group",
+      "[data-article-part='body'] article [data-engagement-action]"
     ],
     "forceBlockNodeSelectors.add": ["[data-testid=\"tweetText\"] div.r-6koalj"],
     "forceBlockStyleSelectors.add": ["[data-testid=\"tweetText\"] div.r-6koalj"],
@@ -3391,7 +3396,7 @@
   },
   {
     "id": "xiaohongshu.com",
-    "matches": "www.xiaohongshu.com",
+    "matches": ["www.xiaohongshu.com", "www.rednote.com"],
     "injectedCss": "a.title { -webkit-line-clamp:3; }",
     "excludeSelectors.add": [
       ".author-wrapper",
@@ -4586,9 +4591,34 @@
     "dontWalkButTranslateTags.remove": ["CODE"]
   },
   {
+    "id": "gamefaqs-guides",
+    "description": "GameFAQs serves a text guide as an HTML page whose entire body is a run of <pre id=\"faqspan-N\"> blocks (about 50k characters each) under #faqtext. PRE is hard-blocked by default for authored code, and the plain-text exemption only covers text/plain documents, so the guide was never walked while the page around it translated. Limited to guide pages, where a <pre> holds the author's prose; its blank lines then split it into one translation per paragraph",
+    "matches": "gamefaqs.gamespot.com/*/faqs/*",
+    "dontWalkTags.remove": ["PRE"]
+  },
+  {
+    "id": "bugzilla-comments",
+    "description": "Stock Bugzilla renders every comment on a bug page, the description included, as <pre class=\"bz_comment_text\">. PRE is hard-blocked by default for authored code, so the comments were never walked while the page around them translated. Matches show_bug.cgi on any host, at the root or under a path such as /bugzilla/, so every Bugzilla instance is covered without a host list; the query string is not part of the match. bugs.gentoo.org is listed as well because its page script rewrites the address of every bug page to the short /<id> form, and rules resolve against the current address. Only the comment <pre> is walked: every other <pre> (attachment and patch views, the user story on bugzilla.mozilla.org, code blocks in markdown comments) stays excluded. bugzilla.mozilla.org and bugs.webkit.org render comments as <div> and already translated",
+    "matches": ["*/show_bug.cgi", "*/*/show_bug.cgi", "bugs.gentoo.org"],
+    "dontWalkTags.remove": ["PRE"],
+    "excludeSelectors": ["pre:not(.bz_comment_text)"]
+  },
+  {
     "id": "readfrog-x-chat",
     "description": "Skip the X Chat message footer (send time + delivery receipt). It renders twice inside the bubble — once as an aria-hidden opacity-0 spacer in the text flow, once in the absolutely positioned overlay — so both copies otherwise land in the message's translation unit. Target the footer root only: excluding its `.absolute.bottom-0.inset-e-0` wrapper too would hide that wrapper from unwrapDeepestOnlyHTMLChild, turning the bubble row into an only-child chain and moving the translation wrapper down into the pre-wrap text block",
     "matches": ["chat.x.com"],
     "excludeSelectors": ["div.flex.items-center.ml-auto.shrink-0.gap-1"]
+  },
+  {
+    "id": "thenorthfacekorea",
+    "description": "The header dropdowns open on pure CSS hover (`.onedepth.twoDepth_hover:hover .twoDepth_wrap`), which changes no DOM, so the walk never came back to them after skipping them as display: none. The all-categories menu needs no entry: opening it sets a style on <body>, which already re-walks it",
+    "matches": "*.thenorthfacekorea.co.kr",
+    "walkHiddenSelectors": [".header-gnb .twoDepth_wrap"]
+  },
+  {
+    "id": "raea",
+    "description": "raea.io draws its letter's display lines ([data-ink]) as canvas ink and makes their DOM text transparent, so a translation inside them never shows. Recoloring only the translation is not enough: the ink keeps drawing the English over a translation-only swap, and a bilingual translation breaks the ink's resize handler. While a translation is on the page, show the lines as plain text and hide the canvas, the site's own fallback when the ink fails to load. `body` outranks the site's rule without !important, so translation styles keep their colors",
+    "matches": "raea.io",
+    "injectedCss": "body .letter.ink-on [data-ink] { color: var(--foreground); }\n.letter > canvas[aria-hidden='true'] { display: none; }"
   }
 ]

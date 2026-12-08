@@ -4,6 +4,7 @@ import { getLocalConfig } from "@/utils/config/storage"
 import { initI18n } from "@/utils/i18n"
 import { sendMessage } from "@/utils/message"
 import { getEffectiveSiteControlUrl, isSiteEnabled } from "@/utils/site-control"
+import { subtitlesContentScriptMatches } from "./content-script-matches"
 
 declare global {
   interface Window {
@@ -12,7 +13,7 @@ declare global {
 }
 
 export default defineContentScript({
-  matches: ["*://*.youtube.com/*", "*://*.youtube-nocookie.com/*"],
+  matches: subtitlesContentScriptMatches,
   allFrames: true,
   cssInjectionMode: "manifest",
   async main(ctx) {

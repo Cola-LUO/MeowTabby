@@ -67,6 +67,9 @@ function allSelectors(rule: (typeof BUILT_IN_SITE_RULES)[number]): string[] {
     ...(rule.preserveTextSelectors ?? []),
     ...(rule["preserveTextSelectors.add"] ?? []),
     ...(rule["preserveTextSelectors.remove"] ?? []),
+    ...(rule.walkHiddenSelectors ?? []),
+    ...(rule["walkHiddenSelectors.add"] ?? []),
+    ...(rule["walkHiddenSelectors.remove"] ?? []),
   ]
 }
 
@@ -383,6 +386,14 @@ describe("built-in site rules", () => {
     document.body.innerHTML = ""
   })
 
+  it("applies the Xiaohongshu rule on rednote.com, where overseas visitors land (issue #2662)", () => {
+    for (const url of ["https://www.xiaohongshu.com/explore", "https://www.rednote.com/explore"]) {
+      const resolved = resolveSiteRule(url, BUILT_IN_SITE_RULES, [], [])
+
+      expect(resolved.matchedRuleIds).toContain("xiaohongshu.com")
+    }
+  })
+
   it("does not restrict Steam app pages to an obsolete iframe include (issue #1923)", () => {
     const resolved = resolveSiteRule(
       "https://store.steampowered.com/app/2453660/Hoop_Land/",
@@ -562,6 +573,173 @@ describe("built-in site rules", () => {
       ["sillytavern"],
     )
     expect(disabled.dontWalkButTranslateTags).toBeNull()
+  })
+
+  // The header dropdowns open on `li:hover`, so no mutation ever brings the
+  // walk back to them once it skipped them as display: none (Featurebase #141).
+  it("walks The North Face Korea's CSS-only header menus while hidden", () => {
+    for (const url of [
+      "https://www.thenorthfacekorea.co.kr/",
+      "https://thenorthfacekorea.co.kr/mens",
+    ]) {
+      const resolved = resolveSiteRule(url, BUILT_IN_SITE_RULES, [], [])
+
+      expect(resolved.matchedRuleIds).toContain("thenorthfacekorea")
+      expect(resolved.walkHiddenSelector).toBe(".header-gnb .twoDepth_wrap")
+    }
+
+    const elsewhere = resolveSiteRule("https://example.com/", BUILT_IN_SITE_RULES, [], [])
+    expect(elsewhere.walkHiddenSelector).toBeNull()
+  })
+
+  // A GameFAQs text guide is a text/html page whose whole body is a run of
+  // `<pre id="faqspan-N">` blocks, so the PRE block left nothing to translate
+  // but the page chrome. The plain-text exemption does not apply to text/html.
+  it("un-blocks PRE on GameFAQs guide pages only", () => {
+    for (const url of [
+      "https://gamefaqs.gamespot.com/psp/611279-shin-megami-tensei-persona-2-innocent-sin/faqs/63674",
+      "https://gamefaqs.gamespot.com/psp/611279-shin-megami-tensei-persona-2-innocent-sin/faqs/63674?page=2",
+      "https://gamefaqs.gamespot.com/ps/197340-final-fantasy-vii/faqs/80373/materia",
+    ]) {
+      const resolved = resolveSiteRule(url, BUILT_IN_SITE_RULES, [], [])
+
+      expect(resolved.matchedRuleIds).toContain("gamefaqs-guides")
+      expect(resolved.dontWalkTags).not.toBeNull()
+      expect(resolved.dontWalkTags!.has("PRE")).toBe(false)
+      expect(resolved.dontWalkTags!.has("SCRIPT")).toBe(true)
+      expect(resolved.dontWalkTagsExplicitAdds?.has("PRE") ?? false).toBe(false)
+    }
+
+    for (const url of [
+      "https://gamefaqs.gamespot.com/",
+      "https://gamefaqs.gamespot.com/psp/611279-shin-megami-tensei-persona-2-innocent-sin/faqs",
+      "https://gamefaqs.gamespot.com/boards/611279-shin-megami-tensei-persona-2-innocent-sin",
+    ]) {
+      expect(resolveSiteRule(url, BUILT_IN_SITE_RULES, [], []).dontWalkTags).toBeNull()
+    }
+
+    const disabled = resolveSiteRule(
+      "https://gamefaqs.gamespot.com/psp/611279-shin-megami-tensei-persona-2-innocent-sin/faqs/63674",
+      BUILT_IN_SITE_RULES,
+      [],
+      ["gamefaqs-guides"],
+    )
+    expect(disabled.dontWalkTags).toBeNull()
+  })
+
+  // Stock Bugzilla renders every comment as <pre class="bz_comment_text">, so
+  // the PRE block left a bug page's comments untranslated on instances using
+  // that markup (#2686). bugzilla.mozilla.org and bugs.webkit.org render
+  // comments as <div> and already translated. The rule matches show_bug.cgi on
+  // any host; bugs.gentoo.org is listed too because its page script rewrites
+  // every bug page's address to /<id>.
+  it("un-blocks only the comment <pre> on Bugzilla bug pages, on any host", () => {
+    for (const url of [
+      "https://bugs.gentoo.org/988058",
+      "https://bugs.gentoo.org/988058#c1",
+      "https://bugs.gentoo.org/show_bug.cgi?id=988058",
+      "https://bugzilla.kernel.org/show_bug.cgi?id=213143",
+      "https://bugzilla.redhat.com/show_bug.cgi?id=2000000",
+      "https://bugs.kde.org/show_bug.cgi?id=500000",
+      "https://bugzilla.gnome.org/show_bug.cgi?id=700000",
+      "https://gcc.gnu.org/bugzilla/show_bug.cgi?id=100000",
+      "https://sourceware.org/bugzilla/show_bug.cgi?id=30000",
+      "https://bugzilla.mozilla.org/show_bug.cgi?id=1500000",
+      "http://bugzilla.example.internal/tracker/bugs/show_bug.cgi?id=7",
+    ]) {
+      const resolved = resolveSiteRule(url, BUILT_IN_SITE_RULES, [], [])
+
+      expect(resolved.matchedRuleIds).toContain("bugzilla-comments")
+      expect(resolved.dontWalkTags).not.toBeNull()
+      expect(resolved.dontWalkTags!.has("PRE")).toBe(false)
+      expect(resolved.dontWalkTags!.has("SCRIPT")).toBe(true)
+    }
+
+    for (const url of [
+      "https://bugzilla.kernel.org/",
+      "https://bugzilla.kernel.org/buglist.cgi?product=Drivers",
+      "https://bugzilla.redhat.com/attachment.cgi?id=1234",
+      "https://gcc.gnu.org/bugzilla/",
+      "https://example.com/blog/show_bug.cgi.html",
+    ]) {
+      expect(resolveSiteRule(url, BUILT_IN_SITE_RULES, [], []).matchedRuleIds).not.toContain(
+        "bugzilla-comments",
+      )
+    }
+
+    const { excludeSelector } = resolveSiteRule(
+      "https://bugzilla.mozilla.org/show_bug.cgi?id=1500000",
+      BUILT_IN_SITE_RULES,
+      [],
+      [],
+    )
+    expect(excludeSelector).not.toBeNull()
+
+    document.body.innerHTML = `
+      <pre class="bz_comment_text" id="comment">The system fails to boot.</pre>
+      <pre class="bz_comment_text collapsed" id="collapsed">Marked as obsolete.</pre>
+      <pre id="user-story">As a user, I want…</pre>
+      <pre id="commit-urls">https://commits.webkit.org/1@main</pre>
+      <div class="comment-text markdown-body"><pre id="fenced"><code>const x = 1</code></pre></div>
+    `
+    const matches = (id: string) => document.getElementById(id)!.matches(excludeSelector!)
+
+    expect(matches("comment")).toBe(false)
+    expect(matches("collapsed")).toBe(false)
+    expect(matches("user-story")).toBe(true)
+    expect(matches("commit-urls")).toBe(true)
+    expect(matches("fenced")).toBe(true)
+    document.body.innerHTML = ""
+
+    const disabled = resolveSiteRule(
+      "https://bugzilla.kernel.org/show_bug.cgi?id=213143",
+      BUILT_IN_SITE_RULES,
+      [],
+      ["bugzilla-comments"],
+    )
+    expect(disabled.dontWalkTags).toBeNull()
+  })
+
+  // raea.io draws [data-ink] lines as canvas ink and sets their text to
+  // transparent, so a translation inside them is invisible. While a translation
+  // is on the page the rule restores the text color and hides that canvas.
+  // See https://github.com/mengxi-ream/read-frog/issues/2515
+  it("shows raea.io inked letter lines as plain text while translated (issue #2515)", () => {
+    const resolved = resolveSiteRule("https://raea.io/why/", BUILT_IN_SITE_RULES, [], [])
+
+    expect(resolved.matchedRuleIds).toContain("raea")
+    expect(resolved.injectedCss).toContain("body .letter.ink-on [data-ink]")
+    expect(resolved.injectedCss).toContain(".letter > canvas[aria-hidden='true']")
+
+    const style = document.createElement("style")
+    style.textContent = `
+      :root { --foreground: rgb(245, 245, 245); }
+      .letter.ink-on [data-ink] { color: #0000; }
+      ${resolved.injectedCss}
+    `
+    const fixture = document.createElement("div")
+    fixture.className = "letter ink-on"
+    fixture.innerHTML = `
+      <canvas aria-hidden="true"></canvas>
+      <p data-ink id="bilingual">English<span class="read-frog-translated-content-wrapper">译文</span></p>
+      <p data-ink data-read-frog-translation-only id="only">译文</p>
+    `
+    document.head.append(style)
+    document.body.append(fixture)
+
+    try {
+      expect(window.getComputedStyle(fixture.querySelector("canvas")!).display).toBe("none")
+      for (const id of ["bilingual", "only"]) {
+        const color = window.getComputedStyle(fixture.querySelector(`#${id}`)!).color
+        expect(color).not.toBe("rgba(0, 0, 0, 0)")
+      }
+    } finally {
+      fixture.remove()
+      style.remove()
+    }
+
+    const elsewhere = resolveSiteRule("https://example.com/", BUILT_IN_SITE_RULES, [], [])
+    expect(elsewhere.matchedRuleIds).not.toContain("raea")
   })
 
   it("retains independently verified content roots that cover their full match scope", () => {

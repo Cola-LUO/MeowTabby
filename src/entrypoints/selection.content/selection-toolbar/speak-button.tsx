@@ -33,7 +33,7 @@ export function SpeakButton() {
     }
 
     handlePress()
-    void play(selectionContent, ttsConfig)
+    void play(selectionContent, ttsConfig).catch(() => {})
   }, [handlePress, isBusy, play, selectionContent, stop, ttsConfig])
 
   const tooltipText = isFetching

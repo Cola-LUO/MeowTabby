@@ -1414,6 +1414,143 @@ describe("translation queue helpers", () => {
     ])
     expect(generateArticleSummaryMock).toHaveBeenCalledTimes(1)
   })
+
+  describe("a Built-in AI batch cut short at the length limit", () => {
+    const hostedRef = {
+      kind: "system" as const,
+      providerId: "read-frog-free-ai",
+      modelTier: "normal" as const,
+      modelRevision: "normal-r1",
+    }
+    // As the background stream throws it: fields on the error itself, which a
+    // module reloaded by resetModules still reads.
+    const lengthLimitError = () =>
+      Object.assign(new Error("The AI output reached the length limit."), {
+        code: "output_validation_failed",
+        kind: "output-length-limit",
+        isRetryable: false,
+      })
+
+    async function fastForward<T>(pending: Promise<T>): Promise<T> {
+      const settled = pending.then(
+        () => true,
+        () => true,
+      )
+      while (!(await Promise.race([settled, Promise.resolve(false)]))) {
+        await vi.advanceTimersByTimeAsync(250)
+      }
+      return pending
+    }
+
+    const batchedPaths = [
+      {
+        name: "page translation",
+        handler: async () => {
+          const { setUpWebPageTranslationQueue } = await import("../translation-queues")
+          setUpWebPageTranslationQueue()
+          return getRegisteredMessageHandler("enqueueTranslateRequest")
+        },
+        extraData: { hostedFeature: "pageTranslation" },
+      },
+      {
+        name: "subtitles",
+        handler: async () => {
+          const { setUpSubtitlesTranslationQueue } = await import("../translation-queues")
+          setUpSubtitlesTranslationQueue()
+          return getRegisteredMessageHandler("enqueueSubtitlesTranslateRequest")
+        },
+        extraData: {},
+      },
+    ]
+
+    beforeEach(() => {
+      const queueConfig = {
+        requestQueueConfig: { rate: 10, capacity: 10 },
+        batchQueueConfig: { maxCharactersPerBatch: 1000, maxItemsPerBatch: 10 },
+      }
+      ensureInitializedConfigMock.mockResolvedValue({
+        ...DEFAULT_CONFIG,
+        pageTranslation: { ...DEFAULT_CONFIG.pageTranslation, ...queueConfig },
+        videoSubtitles: { ...DEFAULT_CONFIG.videoSubtitles, ...queueConfig },
+      })
+      // The sent prompt carries the text, so the mock can tell a batch from one item.
+      getTranslatePromptMock.mockImplementation(async (_targetLang: string, text: string) => ({
+        systemPrompt: "Translate accurately",
+        prompt: text,
+      }))
+    })
+
+    for (const path of batchedPaths) {
+      it(`${path.name}: translates each item on its own under a new request id`, async () => {
+        vi.useFakeTimers()
+        try {
+          runStreamTextInBackgroundMock.mockImplementation(
+            async ({ prompt }: { prompt: string }) => {
+              if (prompt.includes("alpha") && prompt.includes("beta")) throw lengthLimitError()
+              return { output: prompt.includes("alpha") ? "translated alpha" : "translated beta" }
+            },
+          )
+          const handler = await path.handler()
+
+          const results = await fastForward(
+            Promise.all(
+              ["alpha", "beta"].map((text) =>
+                handler({
+                  data: {
+                    text,
+                    langConfig: DEFAULT_CONFIG.language,
+                    providerRef: hostedRef,
+                    scheduleAt: Date.now(),
+                    hash: `length-limit-${text}`,
+                    ...path.extraData,
+                  },
+                }),
+              ),
+            ),
+          )
+
+          expect(results).toEqual(["translated alpha", "translated beta"])
+          const sent = runStreamTextInBackgroundMock.mock.calls.map(
+            ([payload]) => payload as { prompt: string; requestId: string },
+          )
+          // The batch once, never again under its id, then one request per item.
+          expect(sent).toHaveLength(3)
+          expect(sent[0]!.prompt).toContain("alpha")
+          expect(sent[0]!.prompt).toContain("beta")
+          expect(new Set(sent.map(({ requestId }) => requestId)).size).toBe(3)
+        } finally {
+          vi.useRealTimers()
+        }
+      }, 10_000)
+
+      it(`${path.name}: fails a lone item cut short after one request`, async () => {
+        vi.useFakeTimers()
+        try {
+          runStreamTextInBackgroundMock.mockRejectedValue(lengthLimitError())
+          const handler = await path.handler()
+
+          const caught = await fastForward(
+            handler({
+              data: {
+                text: "alpha",
+                langConfig: DEFAULT_CONFIG.language,
+                providerRef: hostedRef,
+                scheduleAt: Date.now(),
+                hash: "length-limit-lone",
+                ...path.extraData,
+              },
+            }),
+          ).catch((error: unknown) => error)
+
+          expect(caught).toMatchObject({ message: "The AI output reached the length limit." })
+          expect(runStreamTextInBackgroundMock).toHaveBeenCalledTimes(1)
+          expect(translationCachePutMock).not.toHaveBeenCalled()
+        } finally {
+          vi.useRealTimers()
+        }
+      }, 10_000)
+    }
+  })
 })
 
 describe("billing rate enforcement (createTranslationQueues)", () => {

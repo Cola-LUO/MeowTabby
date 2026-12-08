@@ -70,7 +70,8 @@ vi.mock("@/utils/host/dom/filter", () => ({
     node instanceof HTMLElement && node.classList.contains("read-frog-translated-content-wrapper"),
 }))
 
-vi.mock("@/utils/host/dom/find", () => ({
+vi.mock("@/utils/host/dom/find", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/host/dom/find")>()),
   deepQueryTopLevelSelector: mockDeepQueryTopLevelSelector,
 }))
 
@@ -152,6 +153,20 @@ async function flushDomUpdates(): Promise<void> {
   await Promise.resolve()
 }
 
+function giveBox(element: Element, rect: Partial<DOMRect> = {}): void {
+  const box = {
+    top: 0,
+    bottom: 20,
+    left: 0,
+    right: 100,
+    width: 100,
+    height: 20,
+    ...rect,
+  } as DOMRect
+  element.getClientRects = () => [box] as unknown as DOMRectList
+  element.getBoundingClientRect = () => box
+}
+
 function deepQueryTopLevelSelectorImpl(
   root: Document | ShadowRoot | HTMLElement,
   selectorFn: (element: HTMLElement) => boolean,
@@ -208,7 +223,10 @@ function walkAndLabelVisibleParagraphs(
     }
   }
 
-  if (element.tagName === "P" && element.textContent?.trim()) {
+  const hasDirectText = [...element.childNodes].some(
+    (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+  )
+  if ((element.tagName === "P" || hasDirectText) && element.textContent?.trim()) {
     element.setAttribute("data-read-frog-paragraph", "")
   }
 
@@ -410,6 +428,66 @@ describe("pageTranslationManager mutation re-walk", () => {
     )
 
     manager.stop()
+  })
+
+  // A walkHiddenSelectors rule labels closed menus up front. Their units are
+  // box-less only until the site shows them, so gating them on the visible
+  // menu item like a display: contents unit would translate every closed menu
+  // as soon as the header scrolls into view.
+  it("observes a unit in a closed menu directly instead of gating it on the menu item", async () => {
+    document.body.innerHTML = `
+      <section id="menu-item"><div style="display: none"><p id="entry">Down jackets</p></div></section>
+    `
+    const menuItem = document.getElementById("menu-item") as HTMLElement
+    const entry = document.getElementById("entry") as HTMLElement
+    giveBox(menuItem)
+
+    const manager = new PageTranslationManager()
+    try {
+      await manager.start()
+      await flushDomUpdates()
+
+      const [unitObserver, boxObserver] = intersectionObservers
+      expect(unitObserver!.observe).toHaveBeenCalledWith(entry)
+      expect(boxObserver).toBeUndefined()
+      expect(mockTranslateWalkedElement).not.toHaveBeenCalled()
+
+      // The site opens the menu.
+      await unitObserver!.triggerIntersect(entry)
+      await flushDomUpdates()
+
+      expect(mockTranslateWalkedElement.mock.calls.map((call) => call[0])).toEqual([entry])
+    } finally {
+      if (manager.isActive) manager.stop()
+    }
+  })
+
+  // Opening the menu never gives a display: contents unit a box of its own, so
+  // observed directly it would never translate.
+  it("still gates a display: contents unit in a closed menu on a box", async () => {
+    document.body.innerHTML = `
+      <section id="menu-item"><div style="display: none"><div id="entry" style="display: contents">Down jackets</div></div></section>
+    `
+    const menuItem = document.getElementById("menu-item") as HTMLElement
+    const entry = document.getElementById("entry") as HTMLElement
+    giveBox(menuItem)
+
+    const manager = new PageTranslationManager()
+    try {
+      await manager.start()
+      await flushDomUpdates()
+
+      const [unitObserver, boxObserver] = intersectionObservers
+      expect(unitObserver!.observe).not.toHaveBeenCalledWith(entry)
+      expect(boxObserver!.observe).toHaveBeenCalledWith(menuItem)
+
+      await boxObserver!.triggerIntersect(menuItem)
+      await flushDomUpdates()
+
+      expect(mockTranslateWalkedElement.mock.calls.map((call) => call[0])).toEqual([entry])
+    } finally {
+      if (manager.isActive) manager.stop()
+    }
   })
 
   it("retranslates an existing logical source after its text expands in place", async () => {

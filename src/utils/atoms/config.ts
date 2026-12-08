@@ -14,6 +14,12 @@ export const mergeWithArrayOverwrite = deepmergeCustom({
   mergeArrays: (values) => values[values.length - 1],
 })
 
+export type ConfigUpdate = Partial<Config> | ((current: Config) => Partial<Config>)
+
+function applyUpdate(current: Config, update: ConfigUpdate): Config {
+  return mergeWithArrayOverwrite(current, typeof update === "function" ? update(current) : update)
+}
+
 /**
  * Promise-chain queue for serializing storage writes.
  *
@@ -34,12 +40,12 @@ let writeQueue: Promise<void> = Promise.resolve()
  */
 let writeVersion = 0
 
-export const writeConfigAtom = atom(null, async (get, set, patch: Partial<Config>) => {
+export const writeConfigAtom = atom(null, async (get, set, update: ConfigUpdate) => {
   // ─────────────────────────────────────────────────────────────────────────
   // STEP 1: Optimistic update (immediate UI feedback)
   // ─────────────────────────────────────────────────────────────────────────
   const localPrev = get(configAtom)
-  const optimisticNext = mergeWithArrayOverwrite(localPrev, patch)
+  const optimisticNext = applyUpdate(localPrev, update)
   set(configAtom, optimisticNext)
 
   // Capture version for this write (used for stale-write detection later)
@@ -60,7 +66,7 @@ export const writeConfigAtom = atom(null, async (get, set, patch: Partial<Config
       DEFAULT_CONFIG,
       configSchema,
     )
-    const nextToPersist = mergeWithArrayOverwrite(configInStorage, patch)
+    const nextToPersist = applyUpdate(configInStorage, update)
 
     try {
       // Storage write always executes (not affected by version check)
@@ -158,7 +164,13 @@ export function getConfigFieldAtom<K extends Keys>(key: K) {
 
   return atom(
     (get) => get(sliceAtom),
-    (_get, set, newVal: Partial<Config[K]>) => set(writeConfigAtom, { [key]: newVal }),
+    (_get, set, newVal: Partial<Config[K]> | ((current: Config[K]) => Partial<Config[K]>)) =>
+      set(
+        writeConfigAtom,
+        typeof newVal === "function"
+          ? (current) => ({ [key]: newVal(current[key]) })
+          : { [key]: newVal },
+      ),
   )
 }
 

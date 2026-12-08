@@ -42,6 +42,16 @@ export const subtitlesStyleSchema = z.object({
   container: subtitleContainerStyleSchema,
 })
 
+/** The players subtitles get translated on. */
+export const subtitlesPlatformSchema = z.enum(["youtube", "xcom", "netflix", "bilibili"])
+
+// Per platform, whether subtitles start as a video loads. `.default()` lets a config stored
+// before a platform was added parse until its migration adds it.
+export const subtitlesAutoStartSchema = z.record(
+  subtitlesPlatformSchema,
+  z.boolean().default(false),
+)
+
 export const subtitlePositionSchema = z.object({
   percent: z.number().min(0).max(100),
   anchor: z.enum(["top", "bottom"]),
@@ -49,7 +59,7 @@ export const subtitlePositionSchema = z.object({
 
 export const videoSubtitlesSchema = z.object({
   enabled: z.boolean(),
-  autoStart: z.boolean(),
+  autoStart: subtitlesAutoStartSchema,
   toggleShortcut: pageTranslationShortcutSchema,
   providerId: z.string().nonempty(),
   style: subtitlesStyleSchema,
@@ -66,5 +76,7 @@ export type SubtitlesFontFamily = z.infer<typeof subtitlesFontFamilySchema>
 export type SubtitleTextStyle = z.infer<typeof subtitleTextStyleSchema>
 export type SubtitleContainerStyle = z.infer<typeof subtitleContainerStyleSchema>
 export type SubtitlesStyle = z.infer<typeof subtitlesStyleSchema>
+export type SubtitlesPlatform = z.infer<typeof subtitlesPlatformSchema>
+export type SubtitlesAutoStart = z.infer<typeof subtitlesAutoStartSchema>
 export type SubtitlePosition = z.infer<typeof subtitlePositionSchema>
 export type VideoSubtitles = z.infer<typeof videoSubtitlesSchema>

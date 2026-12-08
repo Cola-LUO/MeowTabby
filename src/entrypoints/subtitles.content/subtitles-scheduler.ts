@@ -5,6 +5,7 @@ import {
   subtitlesStateAtom,
   subtitlesStore,
   subtitlesVisibleAtom,
+  videoLoadingAtom,
 } from "./atoms"
 
 const ERROR_STATE_AUTO_HIDE_MS = 5_000
@@ -203,11 +204,16 @@ export class SubtitlesScheduler {
   private attachListeners() {
     this.videoElement.addEventListener("timeupdate", this.handleTimeUpdate)
     this.videoElement.addEventListener("seeking", this.handleSeeking)
+    // The video empties as it swaps media, and has a picture again once the new media loads.
+    this.videoElement.addEventListener("emptied", this.handleMediaChange)
+    this.videoElement.addEventListener("loadeddata", this.handleMediaChange)
   }
 
   private detachListeners() {
     this.videoElement.removeEventListener("timeupdate", this.handleTimeUpdate)
     this.videoElement.removeEventListener("seeking", this.handleSeeking)
+    this.videoElement.removeEventListener("emptied", this.handleMediaChange)
+    this.videoElement.removeEventListener("loadeddata", this.handleMediaChange)
   }
 
   private handleTimeUpdate = () => {
@@ -224,8 +230,16 @@ export class SubtitlesScheduler {
     this.updateSubtitles(currentTime)
   }
 
+  private handleMediaChange = () => {
+    if (!this.active) return
+
+    this.updateSubtitles(this.videoElement.currentTime)
+  }
+
   private updateSubtitles(currentTime: number) {
     const timeMs = currentTime * 1000
+    // HAVE_NOTHING: the video is between media, as on a part switch.
+    subtitlesStore.set(videoLoadingAtom, this.videoElement.readyState === 0)
     subtitlesStore.set(currentTimeMsAtom, timeMs)
 
     const subtitle = this.subtitles.find((sub) => sub.start <= timeMs && sub.end > timeMs)

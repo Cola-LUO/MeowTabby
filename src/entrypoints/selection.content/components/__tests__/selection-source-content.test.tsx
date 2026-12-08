@@ -44,4 +44,19 @@ describe("selectionSourceContent", () => {
 
     expect(getViewport(container).className).not.toMatch(/max-h-/)
   })
+
+  it("shows copy and speak for the source text without expanding it", () => {
+    render(<SelectionSourceContent text="Hello there" emptyPlaceholder="—" />)
+
+    expect(screen.getByRole("button", { name: "Copy" })).toBeVisible()
+    expect(screen.getByRole("button", { name: "Speak" })).toBeVisible()
+  })
+
+  it("shows no copy or speak when there is no source text", () => {
+    render(<SelectionSourceContent text={null} emptyPlaceholder="—" />)
+
+    expect(screen.getByText("—")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Copy" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Speak" })).toBeNull()
+  })
 })

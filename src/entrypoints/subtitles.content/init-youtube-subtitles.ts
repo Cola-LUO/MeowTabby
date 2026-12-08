@@ -15,6 +15,16 @@ import { watchShortsActiveReel } from "./platforms/youtube/shorts-active-reel-wa
 import { createShortsTranslateButtonMount } from "./renderer/mount-shorts-translate-button"
 import { mountSubtitlesUI, unmountSubtitlesUI } from "./renderer/mount-subtitles-ui"
 
+function isYoutubeHost(): boolean {
+  const { hostname } = window.location
+  return (
+    hostname === "youtube.com" ||
+    hostname.endsWith(".youtube.com") ||
+    hostname === "youtube-nocookie.com" ||
+    hostname.endsWith(".youtube-nocookie.com")
+  )
+}
+
 function isYoutubeWatch(): boolean {
   return window.location.href.includes(YOUTUBE_WATCH_URL_PATTERN)
 }
@@ -47,6 +57,10 @@ interface YoutubeSession {
 
 // 每种播放器布局维护独立会话，同页导航切换布局时先清理旧绑定。
 export function initYoutubeSubtitles(ctx: ContentScriptContext) {
+  if (!isYoutubeHost()) {
+    return
+  }
+
   let session: YoutubeSession | null = null
   let disposed = false
   let queue: Promise<void> = Promise.resolve()

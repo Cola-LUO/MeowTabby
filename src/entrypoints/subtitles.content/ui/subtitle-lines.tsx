@@ -30,7 +30,7 @@ export function MainSubtitle({ content, className }: SubtitleLineProps) {
 
   return (
     <div
-      className={cn("subtitles-main text-xl leading-tight", className)}
+      className={cn("subtitles-main text-xl leading-tight whitespace-pre-line", className)}
       style={getTextStyles(style.main)}
     >
       {text}
@@ -85,7 +85,7 @@ export function TranslationSubtitle({ content, className }: SubtitleLineProps) {
   return (
     <div
       className={cn(
-        "subtitles-translation text-xl leading-tight",
+        "subtitles-translation text-xl leading-tight whitespace-pre-line",
         justResolved && "animate-subtitle-fade-in",
         className,
       )}

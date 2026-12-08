@@ -276,8 +276,42 @@ describe("TranslationCard provider routing", () => {
       { sourceCode: "eng", targetCode: "cmn", level: "intermediate" },
       LOCAL_PROVIDER,
       getTranslatePromptSentinel,
+      expect.objectContaining({ preserveLineBreaks: true }),
     )
     expect(translateTextForHubMock).not.toHaveBeenCalled()
+  })
+
+  it("keeps the line breaks of typed text for translate providers", async () => {
+    const googleProvider = {
+      id: "google-translate-default",
+      name: "Google Translate",
+      provider: "google-translate",
+    }
+    getProviderConfigByIdMock.mockReturnValue(googleProvider)
+    executeTranslateMock.mockResolvedValueOnce("第一段。\n\n第二段。")
+    render(
+      <TranslationCard
+        providerId="google-translate-default"
+        isExpanded
+        onExpandedChange={vi.fn<(expanded: boolean) => void>()}
+      />,
+    )
+
+    const result = await capturedMutationFn.current!({
+      inputText: "First paragraph.\n\nSecond paragraph.",
+      sourceLanguage: "eng",
+      targetLanguage: "cmn-Hant",
+      timestamp: 1,
+    })
+
+    expect(result).toBe("第一段。\n\n第二段。")
+    expect(executeTranslateMock).toHaveBeenCalledWith(
+      "First paragraph.\n\nSecond paragraph.",
+      expect.objectContaining({ sourceCode: "eng", targetCode: "cmn-Hant" }),
+      expect.objectContaining({ provider: "google-translate" }),
+      getTranslatePromptSentinel,
+      expect.objectContaining({ preserveLineBreaks: true }),
+    )
   })
 
   it("resolves a built-in AI id even though no local config row exists for it", async () => {

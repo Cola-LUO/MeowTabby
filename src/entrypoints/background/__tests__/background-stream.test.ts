@@ -3,7 +3,7 @@ import type {
   BackgroundTextStreamSnapshot,
 } from "@/types/background-stream"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { defaultRequestRetryPolicy } from "@/utils/request/retry-policy"
+import { defaultRequestRetryPolicy, isOutputLengthLimitError } from "@/utils/request/retry-policy"
 
 const streamTextMock = vi.fn<(...args: any[]) => any>()
 const outputObjectMock = vi.fn<(...args: any[]) => any>((params: Record<string, unknown>) => params)
@@ -779,6 +779,43 @@ describe("background-stream", () => {
       { status: "thinking", text: "second guess" },
       { status: "complete", text: "second guess" },
     ])
+  })
+
+  it("marks a Built-in AI answer cut short at the length limit as not to be sent again", async () => {
+    createBillingTextPartStreamMock.mockResolvedValue(
+      (async function* () {
+        yield { type: "start" }
+        yield { type: "text-delta", id: "text-1", text: "partial" }
+        yield { type: "finish", finishReason: "length" }
+      })(),
+    )
+
+    const { runStreamTextInBackground } = await import("../background-stream")
+    const caught = await runStreamTextInBackground({
+      providerId: "read-frog-free-ai",
+      hostedFeature: "pageTranslation",
+      modelTier: "normal",
+      requestId: "123e4567-e89b-42d3-a456-426614174040",
+      instructions: "Translate text",
+      prompt: "Hello world",
+    }).catch((error: unknown) => error)
+
+    expect(caught).toMatchObject({
+      code: "output_validation_failed",
+      message:
+        "The AI output reached the length limit. Please reduce the requested output length and try again.",
+    })
+    expect(isOutputLengthLimitError(caught)).toBe(true)
+    expect(
+      defaultRequestRetryPolicy.decide(caught, {
+        retryCount: 0,
+        maxRetries: 2,
+        baseRetryDelayMs: 1_000,
+        now: Date.now(),
+        rateLimitRetryCount: 0,
+        consecutiveRateLimits: 0,
+      }),
+    ).toEqual({ action: "fail" })
   })
 
   it("prefers stream onError root cause and posts error once", async () => {
