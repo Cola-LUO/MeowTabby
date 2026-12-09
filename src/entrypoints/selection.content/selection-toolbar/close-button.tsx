@@ -14,7 +14,7 @@ import { SELECTION_CONTENT_OVERLAY_LAYERS } from "@/entrypoints/selection.conten
 import { configFieldsAtomMap } from "@/utils/atoms/config"
 import { i18n } from "@/utils/i18n"
 import { addSitePattern } from "@/utils/url"
-import { shadowWrapper } from ".."
+import { shadowWrapper } from "../mount-selection-ui"
 import { hideSelectionToolbarUntilReloadAtom } from "./atoms"
 
 export const DropEvent = "rf-dropdown-change"

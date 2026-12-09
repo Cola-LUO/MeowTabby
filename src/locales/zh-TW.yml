@@ -1041,6 +1041,7 @@ options:
           description: 這將刪除所有已快取的 AI 斷句結果。下次播放啟用 AI 斷句的影片時，將重新處理字幕。
   whatsNew:
     trigger: 公告說明
+    importantTag: 重要公告
     title: 內置AI收費說明
     description: 內置AI服務預設使用官方 deepseek-v4.1-flash，測試期間目前按官方定價原價使用，有需要可聯絡作者luofchn@163.com。服務無月費，按量付費，餘額隨時可退
   rateUs:

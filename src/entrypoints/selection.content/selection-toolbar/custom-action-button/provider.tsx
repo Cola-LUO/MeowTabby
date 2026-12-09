@@ -16,10 +16,10 @@ import {
   getSelectableProvidersForCapability,
   resolveProviderRefForCapability,
 } from "@/utils/providers/provider-registry"
-import { shadowWrapper } from "../.."
 import { SelectionToolbarErrorAlert } from "../../components/selection-toolbar-error-alert"
 import { SelectionToolbarFooterContent } from "../../components/selection-toolbar-footer-content"
 import { SelectionToolbarTitleContent } from "../../components/selection-toolbar-title-content"
+import { shadowWrapper } from "../../mount-selection-ui"
 import { normalizeSelectedText } from "../../utils"
 import {
   contextAtom,

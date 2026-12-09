@@ -1,5 +1,8 @@
 import type { ClusterLayoutTarget } from "./modules/viewer/trans-units"
 import { AnnotationMode, TextLayer } from "pdfjs-dist"
+import { ContentScriptContext } from "wxt/utils/content-script-context"
+import selectionStyles from "@/assets/styles/theme.css?inline"
+import { mountSelectionUI } from "@/entrypoints/selection.content/mount-selection-ui"
 import {
   isKeepOnlyItem,
   estimateBaseLeading,
@@ -18,12 +21,18 @@ import { loadPdf, type PDFDocumentProxy } from "@/modules/pdf-core/pdf/loader"
 import { renderPageToCanvas, RENDER_SCALE } from "@/modules/pdf-core/pdf/render"
 import { getTextItems, type PdfTextItem } from "@/modules/pdf-core/pdf/text-items"
 import { analyzePage, type PageAnalysis } from "@/modules/pdf-core/pipeline"
+import { getLocalConfig } from "@/utils/config/storage"
 import { PDF_TRANSLATE_SLOT_PARAM } from "@/utils/constants/pdf-translate"
 import { i18n, initI18n } from "@/utils/i18n"
 import { sendMessage } from "@/utils/message"
 import { takePdfSlot } from "@/utils/pdf-slot"
 import { recordTranslationUse } from "@/utils/usage-statistics"
-import { buildPrintRoot, triggerPrint, type ExportPageData } from "./export/print-export"
+import {
+  buildPrintRoot,
+  EXPORT_SCALE,
+  triggerPrint,
+  type ExportPageData,
+} from "./export/print-export"
 import { createTranslateScheduler } from "./modules/translate/scheduler"
 import { applyClusterLayout } from "./modules/viewer/apply-cluster-layout"
 import {
@@ -43,6 +52,7 @@ import { readMixedText } from "./modules/viewer/mixed-text"
 import { pageTypography } from "./modules/viewer/page-typography"
 import { createPageHost, type PageHost } from "./modules/viewer/pagehost"
 import { createParagraphHover } from "./modules/viewer/paragraph-hover"
+import { createPreviewPainter } from "./modules/viewer/preview-paint"
 import {
   renderBlocks,
   createTwoPane,
@@ -133,7 +143,7 @@ interface PageState {
   started: boolean
   processed: boolean
   visible: boolean
-  painted: boolean
+  paintedScale: number | null
   painting: Promise<void> | null
   analysis: PageAnalysis | null
   bodyRoles: Map<string, "body" | "other">
@@ -170,7 +180,8 @@ function renderOpenPdfButton(app: HTMLElement): void {
 
 async function main(): Promise<void> {
   installErrorBanner()
-  await initI18n()
+  const config = await getLocalConfig()
+  await initI18n(config?.uiLanguage)
   const app = document.getElementById("app")!
 
   // ---------- URL 参数：?url=<pdf>&to=<目标语短码，缺省走扩展目标语设置> ----------
@@ -227,6 +238,10 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
   paneWrap.append(panes.left, panes.right)
   app.classList.remove("loading")
   app.replaceChildren(panel.root, paneWrap)
+  void mountSelectionUI(
+    new ContentScriptContext("pdf-translate"),
+    selectionStyles.replaceAll(":root", ":host"),
+  ).catch(reportError)
 
   // 按页码识别；可见范围只控制显示画布，不能改变分析和送翻顺序。
   const states: PageState[] = []
@@ -261,7 +276,7 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
       started: false,
       processed: false,
       visible: false,
-      painted: false,
+      paintedScale: null,
       painting: null,
       analysis: null,
       bodyRoles: new Map(),
@@ -270,20 +285,6 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
     stateByEl.set(left.root, st)
   }
 
-  const io = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        const st = stateByEl.get(entry.target)
-        if (!st) continue
-        st.visible = entry.isIntersecting
-        if (st.visible && st.processed) void paintPage(st).catch(reportError)
-        else if (!st.visible && !st.painting && exporting === 0) releaseCanvas(st)
-      }
-    },
-    { root: panes.left, rootMargin: "300px" },
-  )
-  for (const st of states) io.observe(st.left.root)
-
   function reportError(error: unknown): void {
     window.dispatchEvent(
       new ErrorEvent("error", {
@@ -291,67 +292,79 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
       }),
     )
   }
-  function releaseCanvas(st: PageState): void {
-    st.left.canvas.width = st.left.canvas.height = 0
-    st.right.canvas.width = st.right.canvas.height = 0
-    st.painted = false
-  }
-  function copyCanvas(st: PageState, source: HTMLCanvasElement): void {
-    for (const target of [st.left.canvas, st.right.canvas]) {
-      target.width = source.width
-      target.height = source.height
-      target.getContext("2d")!.drawImage(source, 0, 0)
-      target.style.width = `${st.cssW}px`
-      target.style.height = `${st.cssH}px`
-    }
-    st.painted = true
-  }
-  async function paintPage(st: PageState): Promise<void> {
-    if (st.painted) return
-    if (st.painting) return st.painting
-    const painting = (async () => {
-      const page = await doc.getPage(st.index)
-      const canvas = document.createElement("canvas")
-      await renderPageToCanvas(page, canvas, RENDER_SCALE)
-      copyCanvas(st, canvas)
-      canvas.width = canvas.height = 0
-    })()
-    st.painting = painting
-    try {
-      await painting
-    } finally {
-      st.painting = null
-      if (!st.visible && exporting === 0) releaseCanvas(st)
-    }
-  }
 
-  // ---------- 单页管线：渲染 → 副本 → 文本 → 推理（缓存）→ 过滤 → 归属 → 覆盖层 → 翻译 ----------
+  let currentDpr = window.devicePixelRatio
+  const previewPainter = createPreviewPainter({
+    getDevicePixelRatio: () => currentDpr,
+    renderPage: async (pageIndex, canvas, scale) => {
+      const page = await doc.getPage(pageIndex)
+      await renderPageToCanvas(page, canvas, scale)
+    },
+    onError: reportError,
+  })
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const st = stateByEl.get(entry.target)
+        if (!st) continue
+        st.visible = entry.isIntersecting
+        if (st.visible && st.processed) void previewPainter.paint(st)
+        else if (!st.visible && !st.painting) previewPainter.release(st)
+      }
+    },
+    { root: panes.left, rootMargin: "300px" },
+  )
+  for (const st of states) io.observe(st.left.root)
+
+  let zoomTimer: number | undefined
+  // 浏览器缩放会改变设备像素比，CSS 中的页面尺寸和选区坐标保持一致。
+  function watchZoom(): void {
+    window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener(
+      "change",
+      () => {
+        watchZoom()
+        window.clearTimeout(zoomTimer)
+        zoomTimer = window.setTimeout(() => {
+          currentDpr = window.devicePixelRatio
+          for (const st of states) {
+            if (st.visible && st.processed) void previewPainter.paint(st)
+          }
+        }, 180)
+      },
+      { once: true },
+    )
+  }
+  watchZoom()
+
+  // ---------- 单页管线：渲染 → 文本 → 推理（缓存）→ 释放推理画布 → 归属 → 翻译 → 预览绘制 ----------
   async function processPage(st: PageState): Promise<void> {
     st.started = true
     try {
       const page = await doc.getPage(st.index)
       const canvas = document.createElement("canvas")
-      const { width, height } = await renderPageToCanvas(
-        page,
-        canvas,
-        RENDER_SCALE,
-        AnnotationMode.DISABLE,
-      )
-      st.cssW = width
-      st.cssH = height
-      st.items = await getTextItems(page)
-      const textLayer = new TextLayer({
-        textContentSource: await page.getTextContent(),
-        container: st.left.selectLayer,
-        viewport: page.getViewport({ scale: 1 }),
-      })
-      await textLayer.render()
-      st.textLen = st.items.reduce((sum, item) => sum + item.str.length, 0)
-      const t0 = performance.now()
-      st.regions = await runner.predictPage(canvas, width, height)
-      st.inferMs = performance.now() - t0
-      if (st.visible) await paintPage(st)
-      canvas.width = canvas.height = 0
+      try {
+        const { width, height } = await renderPageToCanvas(
+          page,
+          canvas,
+          RENDER_SCALE,
+          AnnotationMode.DISABLE,
+        )
+        st.cssW = width
+        st.cssH = height
+        st.items = await getTextItems(page)
+        const textLayer = new TextLayer({
+          textContentSource: await page.getTextContent(),
+          container: st.left.selectLayer,
+          viewport: page.getViewport({ scale: 1 }),
+        })
+        await textLayer.render()
+        st.textLen = st.items.reduce((sum, item) => sum + item.str.length, 0)
+        const t0 = performance.now()
+        st.regions = await runner.predictPage(canvas, width, height)
+        st.inferMs = performance.now() - t0
+      } finally {
+        canvas.width = canvas.height = 0
+      }
       panel.report(st.index, doc.numPages, st.inferMs)
       applyPage(st)
       st.processed = true
@@ -361,13 +374,13 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
         { cause: error },
       )
     }
+    if (st.visible) await previewPainter.paint(st)
   }
 
   const MAX_CONCURRENT_PAGES = 2
   let analysisVersion = 0
   let exportVersion = 0
   let translationVersion = 0
-  let exporting = 0
   let flow = createDocumentFlow()
   let paragraphHover = createParagraphHover()
   let flowFinished = false
@@ -453,35 +466,29 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
     return {
       cssW: st.cssW,
       cssH: st.cssH,
-      leftCanvas: st.left.canvas,
+      renderCanvas: async (canvas) => {
+        const page = await doc.getPage(st.index)
+        await renderPageToCanvas(page, canvas, EXPORT_SCALE)
+      },
       sourceTextLayer: st.left.selectLayer,
       rightTransLayer: st.right.transLayer,
     }
   }
 
   async function prepareExport(pages: PageState[], kind: "bilingual" | "translation") {
-    exporting++
-    try {
-      for (;;) {
-        await queue
-        const version = exportVersion
-        await Promise.all([...translationJobs])
-        if (version !== exportVersion) continue
-        for (const page of pages) await paintPage(page)
-        if (version !== exportVersion) continue
-        const result = await buildPrintRoot(
-          pages.map(stateToExportData),
-          kind,
-          pages.length === 1 ? 0 : undefined,
-        )
-        if (version === exportVersion) return result
-        result.root.remove()
-        result.objectUrls.forEach((url) => URL.revokeObjectURL(url))
-      }
-    } finally {
-      exporting--
-      if (exporting === 0)
-        for (const page of states) if (!page.visible && !page.painting) releaseCanvas(page)
+    for (;;) {
+      await queue
+      const version = exportVersion
+      await Promise.all([...translationJobs])
+      if (version !== exportVersion) continue
+      const result = await buildPrintRoot(
+        pages.map(stateToExportData),
+        kind,
+        pages.length === 1 ? 0 : undefined,
+      )
+      if (version === exportVersion) return result
+      result.root.remove()
+      result.objectUrls.forEach((url) => URL.revokeObjectURL(url))
     }
   }
 

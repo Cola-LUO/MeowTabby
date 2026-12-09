@@ -11,11 +11,15 @@
  *   - "bilingual"  ：左栏原文 + 右栏译文，两栏并排一页
  */
 
+/** 打印导出固定渲染倍率（与预览缩放及屏幕 DPR 解耦：3× ≈ 216 DPI，兼顾清晰度与内存） */
+export const EXPORT_SCALE = 3
+
 /** 单页导出数据（与 main.ts 内部 PageState 解耦） */
 export interface ExportPageData {
   cssW: number
   cssH: number
-  leftCanvas: HTMLCanvasElement
+  /** 将该页原文渲染到导出复用的离屏画布（按页现渲染、用完即清，避免全文导出保留多页画布） */
+  renderCanvas: (canvas: HTMLCanvasElement) => Promise<void>
   sourceTextLayer: HTMLElement
   rightTransLayer: HTMLElement
 }
@@ -43,15 +47,23 @@ export async function buildPrintRoot(
   if (!first) return { root, objectUrls, pageCssW: 595, pageCssH: 842 }
   const pageCssW = first.cssW
   const pageCssH = first.cssH
+  const scratchCanvas = document.createElement("canvas")
 
-  for (let i = 0; i < pages.length; i++) {
-    const p = pages[i]!
-    // 每 yieldEvery 页让出一次主线程：防止 300+ 页文档一次性 toBlob + DOM 构建卡 UI
-    if (yieldEvery > 0 && i % yieldEvery === 0 && i > 0) {
-      await new Promise<void>((r) => setTimeout(r, 0))
+  try {
+    for (let i = 0; i < pages.length; i++) {
+      const p = pages[i]!
+      // 每 yieldEvery 页让出一次主线程：防止 300+ 页文档一次性 toBlob + DOM 构建卡 UI
+      if (yieldEvery > 0 && i % yieldEvery === 0 && i > 0) {
+        await new Promise<void>((r) => setTimeout(r, 0))
+      }
+      const wrapper = await buildPageWrapper(p, scratchCanvas, mode, objectUrls)
+      root.appendChild(wrapper)
     }
-    const wrapper = await buildPageWrapper(p, mode, objectUrls)
-    root.appendChild(wrapper)
+  } catch (error) {
+    for (const url of objectUrls) URL.revokeObjectURL(url)
+    throw error
+  } finally {
+    scratchCanvas.width = scratchCanvas.height = 0
   }
 
   return { root, objectUrls, pageCssW, pageCssH }
@@ -124,9 +136,24 @@ function omitCoveredText(layer: HTMLElement, translations: HTMLElement): void {
   }
 }
 
-/** 构建单页 DOM（内部 async：canvas toBlob 是异步的） */
+/** 按页渲染离屏画布并立即编码为 Blob URL，确保画布像素在进入下一环节前释放 */
+async function renderPageImageUrl(
+  p: ExportPageData,
+  scratchCanvas: HTMLCanvasElement,
+  objectUrls: string[],
+): Promise<string> {
+  try {
+    await p.renderCanvas(scratchCanvas)
+    return await canvasToObjectUrl(scratchCanvas, objectUrls)
+  } finally {
+    scratchCanvas.width = scratchCanvas.height = 0
+  }
+}
+
+/** 构建单页 DOM（内部 async：渲染 + canvas toBlob 是异步的） */
 async function buildPageWrapper(
   p: ExportPageData,
+  scratchCanvas: HTMLCanvasElement,
   mode: "translation" | "bilingual",
   objectUrls: string[],
 ): Promise<HTMLElement> {
@@ -136,6 +163,7 @@ async function buildPageWrapper(
   const SCALE = 4 / 3
   const totalW = mode === "bilingual" ? p.cssW * 2 : p.cssW
   const totalH = p.cssH
+  const pageImageUrl = await renderPageImageUrl(p, scratchCanvas, objectUrls)
 
   const wrapper = document.createElement("div")
   wrapper.className = "print-page-wrapper"
@@ -155,7 +183,7 @@ async function buildPageWrapper(
     const leftPane = document.createElement("div")
     leftPane.className = "print-pane print-pane-left"
     leftPane.style.cssText = `position:absolute;left:0;top:0;width:${p.cssW}px;height:${p.cssH}px`
-    const img = await canvasToImgElement(p.leftCanvas, p.cssW, p.cssH, objectUrls)
+    const img = await objectUrlToImgElement(pageImageUrl, p.cssW, p.cssH)
     leftPane.append(img, copySourceText(p))
     inner.appendChild(leftPane)
   }
@@ -167,7 +195,7 @@ async function buildPageWrapper(
   rightPane.style.cssText = `position:absolute;left:${rightLeft}px;top:0;width:${p.cssW}px;height:${p.cssH}px`
 
   // 右栏底层：canvas 原文图（keep 区域透出，译文 cluster 白底覆盖可翻译区）
-  const rightCanvasImg = await canvasToImgElement(p.leftCanvas, p.cssW, p.cssH, objectUrls)
+  const rightCanvasImg = await objectUrlToImgElement(pageImageUrl, p.cssW, p.cssH)
   const source = copySourceText(p)
   rightPane.append(rightCanvasImg, source)
 
@@ -192,18 +220,21 @@ async function buildPageWrapper(
   return wrapper
 }
 
-/** canvas → <img>（toBlob + createObjectURL：零 base64 膨胀，内存效率最高）
- *  返回前 await img.decode()，保证后续 window.print() 时图片已完全解码，不会打出空白页 */
-async function canvasToImgElement(
-  canvas: HTMLCanvasElement,
-  cssW: number,
-  cssH: number,
-  objectUrls: string[],
-): Promise<HTMLImageElement> {
+/** canvas → Blob URL（toBlob + createObjectURL：零 base64 膨胀，双语模式单页仅编码一次） */
+async function canvasToObjectUrl(canvas: HTMLCanvasElement, objectUrls: string[]): Promise<string> {
   const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"))
   if (!blob) throw new Error("canvas.toBlob 返回空（导出失败）")
   const url = URL.createObjectURL(blob)
   objectUrls.push(url)
+  return url
+}
+
+/** Blob URL → <img>：返回前 await img.decode()，保证后续 window.print() 时图片已完全解码，不会打出空白页 */
+async function objectUrlToImgElement(
+  url: string,
+  cssW: number,
+  cssH: number,
+): Promise<HTMLImageElement> {
   const img = document.createElement("img")
   img.src = url
   // 保证图像解码完成再返回——否则 window.print() 可能打出空白页（尤其大文档图片尚未 load）

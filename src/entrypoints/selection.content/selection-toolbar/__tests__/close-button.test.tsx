@@ -11,7 +11,7 @@ import { isSelectionToolbarHiddenUntilReloadAtom } from "../atoms"
 import { CloseButton } from "../close-button"
 
 // The menu portals into the content UI's shadow wrapper, which exists only once mounted.
-vi.mock("../..", () => ({
+vi.mock("../../mount-selection-ui", () => ({
   shadowWrapper: document.body,
 }))
 

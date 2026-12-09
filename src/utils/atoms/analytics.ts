@@ -16,11 +16,26 @@ consentValueAtom.onMount = (set) => {
   return unwatch
 }
 
-export const usageStatisticsBusyAtom = atom(false)
-export const usageStatisticsAvailableAtom = atom(false)
-usageStatisticsAvailableAtom.onMount = (set) => {
-  void isStoreUsageStatisticsAvailable().then(set)
+const availabilityValueAtom = atom<boolean | undefined>(undefined)
+availabilityValueAtom.onMount = (set) => {
+  void isStoreUsageStatisticsAvailable()
+    .then(set)
+    .catch(() => set(false))
 }
+
+export const usageStatisticsBusyAtom = atom(false)
+export const usageStatisticsAvailableAtom = atom((get) => get(availabilityValueAtom) === true)
+
+export type UsageStatisticsPromptStatus = "loading" | "open" | "closed"
+
+export const usageStatisticsPromptStatusAtom = atom<UsageStatisticsPromptStatus>((get) => {
+  const available = get(availabilityValueAtom)
+  if (available === undefined) return "loading"
+  if (!available) return "closed"
+  const consent = get(consentValueAtom)
+  if (consent === undefined) return "loading"
+  return consent === null ? "open" : "closed"
+})
 
 export const usageStatisticsConsentAtom = atom(
   (get) => get(consentValueAtom),
