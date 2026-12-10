@@ -238,6 +238,7 @@ export function WhatsNewFooter() {
         align="start"
         side="top"
         sideOffset={8}
+        positionMethod="fixed"
         initialFocus={!autoOpened}
         className="w-[min(24rem,calc(100vw-2rem))] gap-3 p-3"
         onMouseEnter={() => setPaused(true)}
