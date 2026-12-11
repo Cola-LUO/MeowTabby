@@ -234,6 +234,34 @@ export function expandSingleLineBox(
   return finalRight > boxRight ? { ...box, w: finalRight - box.x } : box
 }
 
+/** 译文白盒底边向下最多延伸的 CSS px（覆盖原文字形降部，碰到下方其他盒即停止） */
+export const MAX_BOTTOM_PAD = 2
+
+/** 计算簇盒底边可安全下探的 CSS padding-bottom（unrotated PDF y-up 坐标系）。
+ *  只受横向有重叠、且整体位于本盒下方（不高于本盒顶、不反包本盒）的障碍限制。 */
+export function computeBottomPad(
+  box: DisplayBox,
+  obstacles: readonly DisplayBox[],
+  maxPad = MAX_BOTTOM_PAD,
+): number {
+  const boxLeft = box.x
+  const boxRight = box.x + box.w
+  const boxBottom = box.y
+  const boxTop = box.y + box.h
+  let pad = maxPad
+  for (const o of obstacles) {
+    if (o === box) continue
+    if (Math.min(boxRight, o.x + o.w) - Math.max(boxLeft, o.x) <= 0) continue
+    const oBottom = o.y
+    const oTop = o.y + o.h
+    if (!(oBottom < boxBottom && oTop < boxTop)) continue
+    const gap = boxBottom - oTop
+    if (gap < pad) pad = gap
+    if (pad <= 0) return 0
+  }
+  return pad > 1e-6 ? pad : 0
+}
+
 /** 为 translate 块生成译文层：一个版面块对应一个容器，普通正文每段各有原位白底盒。
  *  【2026-09-14】容器不再自己铺白底/占位。原先是"块盒 = 块内全部段落矩形并集"，
  *  段落一散开（页眉 + 横幅 + 页脚被同一个块收编）就成跨页巨盒，白底盖掉半页；
@@ -262,28 +290,67 @@ export function renderBlocks(
   const out: BlockView[] = []
   const doc = host.root.ownerDocument
   const pageH = parseFloat(host.root.style.height)
+  const pendingSet = pendingParas ?? EMPTY_PARAS
+  const obstacles: DisplayBox[] = []
+  const prepared: Array<{
+    block: AssignedBlock
+    blockId: string
+    paras: Paragraph[]
+    noSegment: boolean
+    clusters: Array<{
+      idx: number[]
+      group: Paragraph[]
+      singleLine: boolean
+      box: DisplayBox
+    }>
+  }> = []
+
+  // 第一遍：收集所有渲染簇的最终几何（含单行扩宽/标题合并）、keep 区与原页文字项，作为下探障碍表
   for (const block of blocks) {
-    if (!rendersText(block)) continue
+    if (!rendersText(block)) {
+      if (block.region) {
+        const rL = Math.min(block.region.x1, block.region.x2)
+        const rR = Math.max(block.region.x1, block.region.x2)
+        const rB = Math.min(block.region.y1, block.region.y2)
+        const rT = Math.max(block.region.y1, block.region.y2)
+        if (rR > rL && rT > rB) obstacles.push({ x: rL, y: rB, w: rR - rL, h: rT - rB })
+      }
+      continue
+    }
     const paras = block.paras
-    const el = doc.createElement("div")
-    el.className = "trans-block"
     const blockId = `b${blocks.indexOf(block)}`
-    el.dataset.blockId = blockId
-    // 容器 0×0 + 透明：只承载"分组 + 块级 z 序"，白底与落点全在簇盒上
-    el.style.cssText = "position:absolute;left:0;top:0;width:0;height:0;pointer-events:none"
     // 标题类：不分段（送翻与回填都不拆），因此整块只有一个盒（见 BlockView.noSegment）
     const noSegment = block.region?.className === "title"
     // idx 映射回 paras 全量下标；标题仍按整体处理
     const allIdx = paras.map((_, i) => i)
-    const pendingSet = pendingParas ?? EMPTY_PARAS
     const groups = noSegment ? [allIdx] : allIdx.map((i) => [i])
-    const clusters: BlockCluster[] = groups.map((idx) => {
+    const clusters = groups.map((idx) => {
       const group = idx.map((i) => paras[i]!)
       const singleLine = group.length === 1 && group[0]!.lineCount === 1
       const rawBox = unionBox(group)
       const box = singleLine
         ? expandSingleLineBox(rawBox, group[0]!, block, blocks, layoutCtx)
         : rawBox
+      obstacles.push(box)
+      return { idx, group, singleLine, box }
+    })
+    prepared.push({ block, blockId, paras, noSegment, clusters })
+  }
+  if (layoutCtx?.items) {
+    for (const it of layoutCtx.items) {
+      if (it.w > 0 && it.h > 0) obstacles.push({ x: it.x, y: it.y - it.h, w: it.w, h: it.h })
+    }
+  }
+
+  // 第二遍：按障碍表钳制每簇底边下探并生成 DOM
+  for (const item of prepared) {
+    const { block, blockId, paras, noSegment } = item
+    const el = doc.createElement("div")
+    el.className = "trans-block"
+    el.dataset.blockId = blockId
+    // 容器 0×0 + 透明：只承载"分组 + 块级 z 序"，白底与落点全在簇盒上
+    el.style.cssText = "position:absolute;left:0;top:0;width:0;height:0;pointer-events:none"
+    const clusters: BlockCluster[] = item.clusters.map(({ idx, group, singleLine, box }) => {
       const t = display
         ? display(box)
         : { left: box.x, top: pageH - (box.y + box.h), width: box.w, height: box.h, rotateDeg: 0 }
@@ -298,6 +365,7 @@ export function renderBlocks(
       // 浏览器侧两者等价
       const bg = isPending ? "background-color:transparent" : "background:#fff"
       const fontWeight = isClusterBold(group) ? "font-weight:700;" : ""
+      const bottomPad = computeBottomPad(box, obstacles)
       const cluster = doc.createElement("div")
       cluster.className = "trans-cluster"
       // height 而非 min-height（overflow:hidden 语义，溢出由统一求解器接管）：
@@ -305,7 +373,7 @@ export function renderBlocks(
       // 回填后由 applyClusterLayout 覆盖 —— 内容永远不许把盒子撑大
       cluster.style.cssText =
         `position:absolute;left:${t.left}px;top:${t.top}px;` +
-        `width:${t.width}px;height:${t.height}px;${bg};font-size:${boxFontSize}px;${fontWeight}` +
+        `width:${t.width}px;height:${t.height}px;padding-bottom:${bottomPad}px;${bg};font-size:${boxFontSize}px;${fontWeight}` +
         `pointer-events:auto;${rot}`
       // 原位高/字号落成 data 属性：验收（clustersOvergrown）与统一求解器都要用，
       // 而 jsdom 下 offsetHeight 恒 0，不能靠实测 DOM 反推几何

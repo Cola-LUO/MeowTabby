@@ -9,7 +9,9 @@ import { describe, expect, it } from "vitest"
 import { createPageHost } from "../pagehost"
 import {
   CLUSTER_GAP,
+  MAX_BOTTOM_PAD,
   clusterParas,
+  computeBottomPad,
   distributeTexts,
   distributeTextsSkip,
   renderBlocks,
@@ -487,5 +489,222 @@ describe("renderBlocks：严格单行向右安全扩宽（方案二）", () => {
       () => {},
     )
     expect(views[0]!.clusters[0]!.geo.w).toBe(40)
+  })
+})
+
+describe("renderBlocks / computeBottomPad：白底下探碰盒即停", () => {
+  const multiPara = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    text = "body",
+    fontSize = 10,
+  ): Paragraph => ({
+    x,
+    y,
+    w,
+    h,
+    text,
+    lineCount: 2,
+    fontSize,
+    lines: [],
+  })
+
+  const blockWithRegion = (
+    paras: Paragraph[],
+    region: Region,
+    behavior: AssignedBlock["behavior"] = region.behavior,
+  ): AssignedBlock => ({
+    minOrder: 0,
+    region,
+    behavior,
+    paras,
+  })
+
+  it("1. 下方无障碍：单段白盒下探 2px（MAX_BOTTOM_PAD）", () => {
+    const views = renderBlocks(host(), [translateBlock([multiPara(50, 700, 200, 30)])], () => {})
+    const box = clusterBoxes(views[0]!)[0]!
+    expect(MAX_BOTTOM_PAD).toBe(2)
+    expect(parseFloat(box.style.paddingBottom)).toBe(2)
+  })
+
+  it("2. 下方相距 1px（跨块与同块多簇）：上盒止于 1px，下盒仍下探 2px", () => {
+    // 跨块：上段 bottom=700，下段 top=699（gap=1）
+    const crossViews = renderBlocks(
+      host(),
+      [
+        translateBlock([multiPara(50, 700, 200, 30)]),
+        translateBlock([multiPara(50, 669, 200, 30)]),
+      ],
+      () => {},
+    )
+    expect(parseFloat(clusterBoxes(crossViews[0]!)[0]!.style.paddingBottom)).toBe(1)
+    expect(parseFloat(clusterBoxes(crossViews[1]!)[0]!.style.paddingBottom)).toBe(2)
+
+    // 同块多段（每段各自建簇）：上簇 bottom=700，下簇 top=699（gap=1）
+    const sameViews = renderBlocks(
+      host(),
+      [translateBlock([multiPara(50, 700, 200, 30), multiPara(50, 669, 200, 30)])],
+      () => {},
+    )
+    const boxes = clusterBoxes(sameViews[0]!)
+    expect(parseFloat(boxes[0]!.style.paddingBottom)).toBe(1)
+    expect(parseFloat(boxes[1]!.style.paddingBottom)).toBe(2)
+  })
+
+  it("3. 下方紧贴或微重叠（gap=0 与 gap=-0.5）：padding-bottom 钳为 0 且不缩 height", () => {
+    const touchViews = renderBlocks(
+      host(),
+      [
+        translateBlock([multiPara(50, 700, 200, 30)]),
+        translateBlock([multiPara(50, 670, 200, 30)]),
+      ],
+      () => {},
+    )
+    const touchUpper = clusterBoxes(touchViews[0]!)[0]!
+    expect(parseFloat(touchUpper.style.paddingBottom)).toBe(0)
+    expect(parseFloat(touchUpper.style.height)).toBe(30)
+
+    // 紧邻接缝（如 TACL 段缝微重叠 -0.5px）
+    const overlapViews = renderBlocks(
+      host(),
+      [
+        translateBlock([multiPara(50, 700, 200, 30)]),
+        translateBlock([multiPara(50, 670.5, 200, 30)]),
+      ],
+      () => {},
+    )
+    const overlapUpper = clusterBoxes(overlapViews[0]!)[0]!
+    expect(parseFloat(overlapUpper.style.paddingBottom)).toBe(0)
+    expect(parseFloat(overlapUpper.style.height)).toBe(30)
+  })
+
+  it("4. 异栏横向不交叠（即使 y 相交）：不限制下探（保持 2px）", () => {
+    const views = renderBlocks(
+      host(),
+      [
+        translateBlock([multiPara(50, 700, 200, 30)]), // x=50..250
+        translateBlock([multiPara(270, 680, 200, 30)]), // x=270..470，y=680..710
+      ],
+      () => {},
+    )
+    expect(parseFloat(clusterBoxes(views[0]!)[0]!.style.paddingBottom)).toBe(2)
+    expect(parseFloat(clusterBoxes(views[1]!)[0]!.style.paddingBottom)).toBe(2)
+  })
+
+  it("5. 上方框、内部包含框、以及外包 keep 容器：均不限制下探（保持 2px）", () => {
+    const box = { x: 50, y: 700, w: 200, h: 30 } // [700, 730]
+    const above = { x: 50, y: 731, w: 200, h: 20 } // strictly above
+    const inner = { x: 60, y: 705, w: 100, h: 10 } // strictly inside
+    const enclosing = { x: 40, y: 690, w: 220, h: 50 } // encloses box on top & bottom
+    expect(computeBottomPad(box, [box, above, inner, enclosing])).toBe(2)
+
+    const keepFrame: Region = {
+      x1: 40,
+      y1: 690,
+      x2: 260,
+      y2: 740,
+      className: "figure",
+      conf: 0.9,
+      behavior: "keep",
+    }
+    const views = renderBlocks(
+      host(),
+      [
+        blockWithRegion([], keepFrame, "keep"),
+        translateBlock([multiPara(50, 700, 200, 30)], "figure_caption"),
+      ],
+      () => {},
+    )
+    expect(parseFloat(clusterBoxes(views[0]!)[0]!.style.paddingBottom)).toBe(2)
+  })
+
+  it("6. 正下方 0.5px 存在 keep 区域（如独立公式/插图）：下探止于 0.5px", () => {
+    const formulaKeep: Region = {
+      x1: 50,
+      y1: 669.5,
+      x2: 250,
+      y2: 699.5,
+      className: "isolate_formula",
+      conf: 0.95,
+      behavior: "keep",
+    }
+    const views = renderBlocks(
+      host(),
+      [translateBlock([multiPara(50, 700, 200, 30)]), blockWithRegion([], formulaKeep, "keep")],
+      () => {},
+    )
+    expect(parseFloat(clusterBoxes(views[0]!)[0]!.style.paddingBottom)).toBeCloseTo(0.5, 5)
+  })
+
+  it("7. layoutCtx.items 原页文字项在下方 1.2px 处截停，自身内部文字项不触发截停", () => {
+    const views = renderBlocks(
+      host(),
+      [translateBlock([multiPara(50, 700, 200, 30)])],
+      () => {},
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      {
+        pageWu: 595,
+        items: [
+          // 自身内部文字（y-h = 700 >= box.y）：不限制
+          { str: "self", x: 50, y: 710, w: 40, h: 10, fontName: "F1", order: 0 },
+          // 下方 1.2px（top = 698.8, bottom = 688.8）：限制为 1.2px
+          { str: "next", x: 60, y: 698.8, w: 50, h: 10, fontName: "F1", order: 1 },
+        ],
+      },
+    )
+    expect(parseFloat(clusterBoxes(views[0]!)[0]!.style.paddingBottom)).toBeCloseTo(1.2, 5)
+  })
+
+  it("8. 严格单行扩宽（expandSingleLineBox）参与障碍收集：扩宽后横向覆盖上方盒时触发 0.8px 截停", () => {
+    // upper: x=200..250 (w=50 < MIN_COL_WIDTH=60)，y=700..710
+    // lower: 单行 x=54..134，y=689.2..699.2（距 upper 0.8px），借 body (54..294) 向右扩宽至 54..294
+    const upper = multiPara(200, 700, 50, 10, "upper", 10)
+    const lower = para(54, 689.2, 80, 10, "lower single line", 10)
+    const body = multiPara(54, 600, 240, 30, "body peer", 10)
+    const views = renderBlocks(
+      host(),
+      [
+        blockWithRegion([upper], {
+          x1: 200,
+          y1: 700,
+          x2: 250,
+          y2: 710,
+          className: "plain text",
+          conf: 0.9,
+          behavior: "translate",
+        }),
+        blockWithRegion([lower], {
+          x1: 54,
+          y1: 689.2,
+          x2: 134,
+          y2: 699.2,
+          className: "plain text",
+          conf: 0.9,
+          behavior: "translate",
+        }),
+        blockWithRegion([body], {
+          x1: 54,
+          y1: 600,
+          x2: 294,
+          y2: 630,
+          className: "plain text",
+          conf: 0.9,
+          behavior: "translate",
+        }),
+      ],
+      () => {},
+    )
+    // 若未按扩宽后几何收集障碍，upper (200..250) 与 lower 原框 (54..134) 不交叠，会误得 2px
+    expect(views[1]!.clusters[0]!.geo.w).toBe(240)
+    expect(parseFloat(clusterBoxes(views[0]!)[0]!.style.paddingBottom)).toBeCloseTo(0.8, 5)
+    // 也验证 computeBottomPad 在单行扩宽后的框本身下方有障碍时的截停语义
+    expect(
+      computeBottomPad({ x: 54, y: 700, w: 240, h: 10 }, [{ x: 200, y: 689.2, w: 60, h: 10 }]),
+    ).toBeCloseTo(0.8, 5)
   })
 })
