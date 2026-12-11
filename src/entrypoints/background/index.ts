@@ -10,6 +10,7 @@ import { onMessage } from "@/utils/message"
 import { openOptionsPage } from "@/utils/navigation"
 import { SessionCacheGroupRegistry } from "@/utils/session-cache/session-cache-group-registry"
 import { runAiSegmentSubtitles } from "./ai-segmentation"
+import { setupAnalyticsMessageHandlers } from "./analytics"
 import { dispatchBackgroundStreamPort } from "./background-stream"
 import { initializeActionIcons, registerActionIconListeners } from "./browser-action-icon"
 import { ensureInitializedConfig, isFreshInstalledConfig } from "./config"
@@ -44,6 +45,7 @@ export default defineBackground({
   main: () => {
     logger.info("Hello background!", { id: browser.runtime.id })
     const usageStatisticsAvailable = setupUsageStatistics()
+    setupAnalyticsMessageHandlers()
 
     browser.runtime.onInstalled.addListener(async (details) => {
       // 清理已下线的 Google Drive 同步凭证和配置副本。

@@ -13,8 +13,6 @@ export async function markStatisticsInstallation(): Promise<void> {
 }
 
 export function setupUsageStatistics(): Promise<boolean> {
-  // 旧版本的功能事件可能来自尚未刷新的页面。
-  onMessage("trackFeatureUsedEvent", () => {})
   const available = isStoreUsageStatisticsAvailable()
   void available
     .then(async (eligible) => {

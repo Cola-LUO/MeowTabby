@@ -13,7 +13,7 @@ import {
 
 const WXT_API_KEY_PATTERN = /^WXT_.*API_KEY/
 const ORT_JSEP_WASM = "ort-wasm-simd-threaded.jsep.wasm"
-const ALLOWED_BUNDLED_API_KEYS = new Set(["WXT_POSTHOG_API_KEY"])
+const ALLOWED_BUNDLED_API_KEYS = new Set<string>()
 const useLocalPackages = isLocalPackagesEnabled(process.env)
 const shouldSkipEnvValidation = process.env.WXT_SKIP_ENV_VALIDATION === "true"
 const useDevIcon = process.env.WXT_DEV_ICON === "true"

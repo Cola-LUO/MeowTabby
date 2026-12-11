@@ -1,7 +1,5 @@
 import type { LangCodeISO6393 } from "@read-frog/definitions"
-import type { CaptureResult } from "posthog-js/dist/module.no-external"
 import type { AnalyticsFeature, FeatureUsedEventProperties } from "@/types/analytics"
-import posthog from "posthog-js/dist/module.no-external"
 import { storage } from "#imports"
 import { env } from "@/env"
 import { ANALYTICS_FEATURE } from "@/types/analytics"
@@ -37,12 +35,6 @@ const FEATURES_BYPASSING_DAILY_FEATURE_CACHE = new Set<AnalyticsFeature>([
   ANALYTICS_FEATURE.NOTE_SUGGESTION,
 ])
 
-interface BackgroundAnalyticsClient {
-  capture: (...args: Parameters<typeof posthog.capture>) => void
-  init: (...args: Parameters<typeof posthog.init>) => void
-  register: (...args: Parameters<typeof posthog.register>) => void
-}
-
 type BackgroundAnalyticsMessageHandler<TData, TResult> = (message: {
   data: TData
 }) => TResult | Promise<TResult>
@@ -56,23 +48,25 @@ interface BackgroundAnalyticsMessageRegistrar {
 }
 
 interface BackgroundAnalyticsRuntime {
-  apiHost?: string
-  apiKey?: string
+  apiBaseUrl?: string
   createDistinctId: () => string
   defaultAnalyticsEnabled: boolean
   distinctIdOverride?: string
   extensionVersion: string
   featureUsageCache?: FeatureUsageCache
+  fetchFn: typeof fetch
   getCurrentDate: () => Date
   getStorageItem: (key: LocalStorageKey) => Promise<unknown>
   getTargetLanguage: () => Promise<LangCodeISO6393 | undefined>
   messageRegistrar: BackgroundAnalyticsMessageRegistrar
-  posthog: BackgroundAnalyticsClient
+  requestTimeoutMs?: number
   setStorageItem: (key: LocalStorageKey, value: unknown) => Promise<void>
   warn: typeof logger.warn
 }
 
-const DEV_POSTHOG_TEST_UUID = "00000000-0000-0000-0000-000000000001"
+const DEV_ANALYTICS_TEST_UUID = "00000000-0000-0000-0000-000000000001"
+const FEATURE_EVENTS_PATH = "/v1/feature-events"
+const DEFAULT_REQUEST_TIMEOUT_MS = 8_000
 
 function createDefaultMessageRegistrar(): BackgroundAnalyticsMessageRegistrar {
   return {
@@ -100,7 +94,7 @@ export function resolveDistinctIdOverride(
     return explicitOverride
   }
 
-  return isDev ? DEV_POSTHOG_TEST_UUID : undefined
+  return isDev ? DEV_ANALYTICS_TEST_UUID : undefined
 }
 
 function createDefaultRuntime(): BackgroundAnalyticsRuntime {
@@ -108,11 +102,10 @@ function createDefaultRuntime(): BackgroundAnalyticsRuntime {
   const setStorageItem = (key: LocalStorageKey, value: unknown) => storage.setItem(key, value)
 
   return {
-    apiHost: env.WXT_POSTHOG_HOST,
-    apiKey: env.WXT_POSTHOG_API_KEY,
+    apiBaseUrl: env.WXT_BILLING_API_URL,
     createDistinctId: () => getRandomUUID(),
     defaultAnalyticsEnabled: DEFAULT_ANALYTICS_ENABLED,
-    distinctIdOverride: resolveDistinctIdOverride(env.WXT_POSTHOG_TEST_UUID, import.meta.env.DEV),
+    distinctIdOverride: resolveDistinctIdOverride(env.WXT_ANALYTICS_TEST_UUID, import.meta.env.DEV),
     extensionVersion: EXTENSION_VERSION,
     featureUsageCache: env.WXT_ANALYTICS_DAILY_FEATURE_CACHE_ENABLED
       ? createStorageFeatureUsageCache({
@@ -120,6 +113,7 @@ function createDefaultRuntime(): BackgroundAnalyticsRuntime {
           setItem: setStorageItem,
         })
       : undefined,
+    fetchFn: fetch,
     getCurrentDate: () => new Date(),
     getStorageItem,
     getTargetLanguage: async () => {
@@ -127,7 +121,7 @@ function createDefaultRuntime(): BackgroundAnalyticsRuntime {
       return config?.language.targetCode
     },
     messageRegistrar: createDefaultMessageRegistrar(),
-    posthog,
+    requestTimeoutMs: DEFAULT_REQUEST_TIMEOUT_MS,
     setStorageItem,
     warn: logger.warn,
   }
@@ -257,11 +251,11 @@ function sanitizeAnalyticsValue(value: unknown): unknown {
     return value
   }
 
-  return sanitizeAnalyticsProperties(value as AnalyticsCaptureProperties, false)
+  return sanitizeAnalyticsProperties(value, false)
 }
 
 function sanitizeAnalyticsProperties(
-  properties: AnalyticsCaptureProperties,
+  properties: object,
   preserveRootToken: boolean,
 ): AnalyticsCaptureProperties {
   const sanitizedProperties: AnalyticsCaptureProperties = {}
@@ -274,39 +268,31 @@ function sanitizeAnalyticsProperties(
   return sanitizedProperties
 }
 
-export function filterAnalyticsCaptureResult(data: CaptureResult): CaptureResult
-export function filterAnalyticsCaptureResult(data: null): null
-export function filterAnalyticsCaptureResult(data: CaptureResult | null): CaptureResult | null
-export function filterAnalyticsCaptureResult(data: CaptureResult | null): CaptureResult | null {
+export interface AnalyticsEventPayload {
+  event: string
+  properties: AnalyticsCaptureProperties
+}
+
+export function filterAnalyticsPayload(data: AnalyticsEventPayload): AnalyticsEventPayload
+export function filterAnalyticsPayload(data: null): null
+export function filterAnalyticsPayload(
+  data: AnalyticsEventPayload | null,
+): AnalyticsEventPayload | null
+export function filterAnalyticsPayload(
+  data: AnalyticsEventPayload | null,
+): AnalyticsEventPayload | null {
   if (data === null) return null
 
-  const filteredData = {
+  return {
     ...data,
     properties: sanitizeAnalyticsProperties(data.properties ?? {}, true),
   }
-
-  const mutableFilteredData = filteredData as CaptureResult & {
-    $set?: AnalyticsCaptureProperties
-    $set_once?: AnalyticsCaptureProperties
-  }
-  const captureData = data as CaptureResult & {
-    $set?: AnalyticsCaptureProperties
-    $set_once?: AnalyticsCaptureProperties
-  }
-  if (captureData.$set) {
-    mutableFilteredData.$set = sanitizeAnalyticsProperties(captureData.$set, false)
-  }
-  if (captureData.$set_once) {
-    mutableFilteredData.$set_once = sanitizeAnalyticsProperties(captureData.$set_once, false)
-  }
-
-  return mutableFilteredData
 }
 
 export function createBackgroundAnalytics(
   runtime: BackgroundAnalyticsRuntime = createDefaultRuntime(),
 ) {
-  let clientPromise: Promise<BackgroundAnalyticsClient | null> | null = null
+  let installIdPromise: Promise<string> | null = null
   let missingConfigWarned = false
   const featureCaptureQueues = new Map<AnalyticsFeature, Promise<void>>()
 
@@ -333,65 +319,90 @@ export function createBackgroundAnalytics(
     return nextId
   }
 
-  async function getPostHogClient(): Promise<BackgroundAnalyticsClient | null> {
-    const apiKey = runtime.apiKey
-    const apiHost = runtime.apiHost
+  function getCachedAnalyticsInstallId(): Promise<string> {
+    if (!installIdPromise) {
+      installIdPromise = getAnalyticsInstallId().catch((error) => {
+        installIdPromise = null
+        throw error
+      })
+    }
+    return installIdPromise
+  }
 
-    if (!apiKey || !apiHost) {
+  function resolveFeatureEventsEndpoint(): string | null {
+    const apiBaseUrl = runtime.apiBaseUrl?.trim().replace(/\/+$/u, "")
+    if (!apiBaseUrl) {
       if (!missingConfigWarned) {
         missingConfigWarned = true
         runtime.warn(
-          "[Analytics] PostHog is disabled because WXT_POSTHOG_API_KEY or WXT_POSTHOG_HOST is missing",
+          "[Analytics] Feature analytics is disabled because WXT_BILLING_API_URL is missing",
         )
       }
       return null
     }
 
-    if (!clientPromise) {
-      clientPromise = (async () => {
-        const distinctId = await getAnalyticsInstallId()
-
-        runtime.posthog.init(apiKey, {
-          before_send: filterAnalyticsCaptureResult,
-          api_host: apiHost,
-          autocapture: false,
-          save_campaign_params: false,
-          save_referrer: false,
-          capture_pageview: false,
-          capture_pageleave: false,
-          disable_external_dependency_loading: true,
-          disable_session_recording: true,
-          advanced_disable_flags: true,
-          person_profiles: "never",
-          persistence: "memory",
-          respect_dnt: true,
-          bootstrap: {
-            distinctID: distinctId,
-          },
-        })
-
-        runtime.posthog.register({
-          extension_version: runtime.extensionVersion,
-        })
-
-        return runtime.posthog
-      })()
-    }
-
-    return clientPromise
+    return `${apiBaseUrl}${FEATURE_EVENTS_PATH}`
   }
 
   async function captureFeatureUsedEvent(properties: FeatureUsedEventProperties): Promise<boolean> {
+    const endpoint = resolveFeatureEventsEndpoint()
+    if (!endpoint) {
+      return false
+    }
+
+    const request = new AbortController()
+    const timeout = setTimeout(
+      () => request.abort(),
+      runtime.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+    )
+
     try {
-      const client = await getPostHogClient()
-      if (!client) {
+      const installId = await getCachedAnalyticsInstallId()
+      const eventProperties = await buildBackgroundFeatureUsedEventProperties(properties)
+      const sanitizedProperties = sanitizeAnalyticsProperties(eventProperties, false)
+      const targetLanguage =
+        typeof sanitizedProperties.target_language === "string"
+          ? sanitizedProperties.target_language.trim()
+          : ""
+      const actionId =
+        typeof sanitizedProperties.action_id === "string"
+          ? sanitizedProperties.action_id.trim()
+          : ""
+      const actionName =
+        typeof sanitizedProperties.action_name === "string"
+          ? sanitizedProperties.action_name.trim()
+          : ""
+      const body = {
+        event: ANALYTICS_FEATURE_USED_EVENT,
+        install_id: installId,
+        extension_version: runtime.extensionVersion,
+        feature: sanitizedProperties.feature,
+        surface: sanitizedProperties.surface,
+        outcome: sanitizedProperties.outcome,
+        latency_ms: Math.round(Math.max(0, Number(sanitizedProperties.latency_ms ?? 0))),
+        provider: sanitizedProperties.provider,
+        backend_kind: sanitizedProperties.backend_kind,
+        ...(targetLanguage ? { target_language: targetLanguage } : {}),
+        ...(actionId ? { action_id: actionId } : {}),
+        ...(actionName ? { action_name: actionName } : {}),
+      }
+
+      const response = await runtime.fetchFn(endpoint, {
+        method: "POST",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        headers: { "Content-Type": "application/json" },
+        signal: request.signal,
+        body: JSON.stringify(body),
+      })
+
+      if (!response.ok) {
+        runtime.warn(
+          `[Analytics] Failed to upload ${ANALYTICS_FEATURE_USED_EVENT} (${response.status})`,
+        )
         return false
       }
 
-      client.capture(
-        ANALYTICS_FEATURE_USED_EVENT,
-        await buildBackgroundFeatureUsedEventProperties(properties),
-      )
       return true
     } catch (error) {
       runtime.warn(
@@ -399,6 +410,8 @@ export function createBackgroundAnalytics(
         error,
       )
       return false
+    } finally {
+      clearTimeout(timeout)
     }
   }
 

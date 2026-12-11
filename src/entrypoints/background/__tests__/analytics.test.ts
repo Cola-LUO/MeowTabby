@@ -1,20 +1,16 @@
-import type { CaptureResult, PostHog } from "posthog-js/dist/module.no-external"
+import type { AnalyticsEventPayload } from "../analytics"
 import type { FeatureUsageCache } from "../analytics-feature-cache"
 import type { FeatureUsedEventProperties } from "@/types/analytics"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
   createBackgroundAnalytics,
-  filterAnalyticsCaptureResult,
+  filterAnalyticsPayload,
   resolveDistinctIdOverride,
 } from "../analytics"
 
 type MessageHandler<TData, TResult = void> = (message: {
   data: TData
 }) => TResult | Promise<TResult>
-
-type PostHogCaptureMock = (...args: Parameters<PostHog["capture"]>) => void
-type PostHogInitMock = (...args: Parameters<PostHog["init"]>) => void
-type PostHogRegisterMock = (...args: Parameters<PostHog["register"]>) => void
 
 const DEFAULT_FEATURE_PROVIDER = {
   provider: "openai",
@@ -26,9 +22,7 @@ describe("background analytics", () => {
   let storageGetItemMock = vi.fn<(key: string) => Promise<unknown>>()
   let storageSetItemMock = vi.fn<(key: string, value: unknown) => Promise<void>>()
   let getTargetLanguageMock = vi.fn<() => Promise<"cmn" | undefined>>()
-  let posthogInitMock = vi.fn<PostHogInitMock>()
-  let posthogCaptureMock = vi.fn<PostHogCaptureMock>()
-  let posthogRegisterMock = vi.fn<PostHogRegisterMock>()
+  let fetchMock = vi.fn<typeof fetch>()
   let loggerWarnMock = vi.fn<(...args: unknown[]) => void>()
 
   function requireMessageHandler<TData>(
@@ -40,25 +34,23 @@ describe("background analytics", () => {
   }
 
   function createAnalytics(overrides?: {
-    apiHost?: string
-    apiKey?: string
+    apiBaseUrl?: string
     defaultAnalyticsEnabled?: boolean
     distinctIdOverride?: string
     featureUsageCache?: FeatureUsageCache
     getCurrentDate?: () => Date
   }) {
-    const apiHost =
-      overrides && "apiHost" in overrides ? overrides.apiHost : "https://us.i.posthog.com"
-    const apiKey = overrides && "apiKey" in overrides ? overrides.apiKey : "phc_test"
+    const apiBaseUrl =
+      overrides && "apiBaseUrl" in overrides ? overrides.apiBaseUrl : "https://billing.test"
 
     return createBackgroundAnalytics({
-      apiHost,
-      apiKey,
+      apiBaseUrl,
       createDistinctId: () => "generated-install-id",
       defaultAnalyticsEnabled: overrides?.defaultAnalyticsEnabled ?? true,
       distinctIdOverride: overrides?.distinctIdOverride,
       extensionVersion: "1.0.0",
       featureUsageCache: overrides?.featureUsageCache,
+      fetchFn: fetchMock,
       getCurrentDate: overrides?.getCurrentDate ?? (() => new Date("2026-07-14T12:00:00.000Z")),
       getStorageItem: storageGetItemMock,
       getTargetLanguage: getTargetLanguageMock,
@@ -67,13 +59,17 @@ describe("background analytics", () => {
           trackFeatureUsedEventHandler = handler
         },
       },
-      posthog: {
-        init: posthogInitMock,
-        capture: posthogCaptureMock,
-        register: posthogRegisterMock,
-      },
       setStorageItem: storageSetItemMock,
       warn: (...args) => loggerWarnMock(...args),
+    })
+  }
+
+  function getUploadedPayloads() {
+    return fetchMock.mock.calls.map(([, init]) => {
+      if (typeof init?.body !== "string") {
+        throw new Error("Expected a JSON body")
+      }
+      return JSON.parse(init.body) as Record<string, unknown>
     })
   }
 
@@ -110,13 +106,11 @@ describe("background analytics", () => {
       .fn<(key: string, value: unknown) => Promise<void>>()
       .mockResolvedValue(undefined)
     getTargetLanguageMock = vi.fn<() => Promise<"cmn" | undefined>>().mockResolvedValue("cmn")
-    posthogInitMock = vi.fn<PostHogInitMock>()
-    posthogCaptureMock = vi.fn<PostHogCaptureMock>()
-    posthogRegisterMock = vi.fn<PostHogRegisterMock>()
+    fetchMock = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }))
     loggerWarnMock = vi.fn<(...args: unknown[]) => void>()
   })
 
-  it("registers a handler that initializes PostHog with the shared anonymous distinct ID", async () => {
+  it("registers a handler that uploads feature events to billing backend", async () => {
     storageGetItemMock.mockResolvedValueOnce(true).mockResolvedValueOnce("install-123")
 
     const { setupAnalyticsMessageHandlers } = createAnalytics()
@@ -133,38 +127,28 @@ describe("background analytics", () => {
       },
     })
 
-    expect(posthogInitMock).toHaveBeenCalledWith(
-      "phc_test",
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://billing.test/v1/feature-events",
       expect.objectContaining({
-        api_host: "https://us.i.posthog.com",
-        autocapture: false,
-        before_send: expect.any(Function),
-        save_campaign_params: false,
-        save_referrer: false,
-        capture_pageview: false,
-        capture_pageleave: false,
-        disable_external_dependency_loading: true,
-        disable_session_recording: true,
-        advanced_disable_flags: true,
-        person_profiles: "never",
-        persistence: "memory",
-        respect_dnt: true,
-        bootstrap: {
-          distinctID: "install-123",
-        },
+        method: "POST",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        headers: { "Content-Type": "application/json" },
       }),
     )
-    expect(posthogRegisterMock).toHaveBeenCalledWith({
-      extension_version: "1.0.0",
-    })
-    expect(posthogCaptureMock).toHaveBeenCalledWith("feature_used", {
-      feature: "page_translation",
-      surface: "popup",
-      outcome: "success",
-      latency_ms: 1_500,
-      ...DEFAULT_FEATURE_PROVIDER,
-      target_language: "cmn",
-    })
+    expect(getUploadedPayloads()).toEqual([
+      {
+        event: "feature_used",
+        install_id: "install-123",
+        extension_version: "1.0.0",
+        feature: "page_translation",
+        surface: "popup",
+        outcome: "success",
+        latency_ms: 1_500,
+        ...DEFAULT_FEATURE_PROVIDER,
+        target_language: "cmn",
+      },
+    ])
     expect(storageSetItemMock).not.toHaveBeenCalled()
   })
 
@@ -184,12 +168,17 @@ describe("background analytics", () => {
 
     await handler({ data: legacyProperties })
 
-    expect(posthogCaptureMock).toHaveBeenCalledWith("feature_used", {
-      ...legacyProperties,
-      provider: "unknown",
-      backend_kind: "unknown",
-      target_language: "cmn",
-    })
+    expect(getUploadedPayloads()).toEqual([
+      {
+        event: "feature_used",
+        install_id: "install-123",
+        extension_version: "1.0.0",
+        ...legacyProperties,
+        provider: "unknown",
+        backend_kind: "unknown",
+        target_language: "cmn",
+      },
+    ])
   })
 
   it("adds the configured target language to non-translation feature events", async () => {
@@ -204,14 +193,19 @@ describe("background analytics", () => {
       ...DEFAULT_FEATURE_PROVIDER,
     })
 
-    expect(posthogCaptureMock).toHaveBeenCalledWith("feature_used", {
-      feature: "text_to_speech",
-      surface: "tts_settings",
-      outcome: "success",
-      latency_ms: 100,
-      ...DEFAULT_FEATURE_PROVIDER,
-      target_language: "cmn",
-    })
+    expect(getUploadedPayloads()).toEqual([
+      {
+        event: "feature_used",
+        install_id: "install-123",
+        extension_version: "1.0.0",
+        feature: "text_to_speech",
+        surface: "tts_settings",
+        outcome: "success",
+        latency_ms: 100,
+        ...DEFAULT_FEATURE_PROVIDER,
+        target_language: "cmn",
+      },
+    ])
   })
 
   it("keeps reporting repeated feature events when no cache is configured", async () => {
@@ -228,7 +222,7 @@ describe("background analytics", () => {
     await captureFeatureUsedEventInBackground(properties)
     await captureFeatureUsedEventInBackground(properties)
 
-    expect(posthogCaptureMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
   it("reports only the first event for a feature each Shanghai day", async () => {
@@ -257,17 +251,22 @@ describe("background analytics", () => {
       action_name: "Explain",
     })
 
-    expect(posthogCaptureMock).toHaveBeenCalledOnce()
-    expect(posthogCaptureMock).toHaveBeenCalledWith("feature_used", {
-      feature: "custom_ai_action",
-      surface: "context_menu",
-      outcome: "failure",
-      latency_ms: 100,
-      ...DEFAULT_FEATURE_PROVIDER,
-      action_id: "dictionary",
-      action_name: "Dictionary",
-      target_language: "cmn",
-    })
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(getUploadedPayloads()).toEqual([
+      {
+        event: "feature_used",
+        install_id: "install-123",
+        extension_version: "1.0.0",
+        feature: "custom_ai_action",
+        surface: "context_menu",
+        outcome: "failure",
+        latency_ms: 100,
+        ...DEFAULT_FEATURE_PROVIDER,
+        action_id: "dictionary",
+        action_name: "Dictionary",
+        target_language: "cmn",
+      },
+    ])
     expect(cache.setLastReportedDay).toHaveBeenCalledOnce()
   })
 
@@ -293,7 +292,7 @@ describe("background analytics", () => {
       ...DEFAULT_FEATURE_PROVIDER,
     })
 
-    expect(posthogCaptureMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(cache.setLastReportedDay).toHaveBeenCalledTimes(2)
   })
 
@@ -321,8 +320,7 @@ describe("background analytics", () => {
       action_id: "suggestion_accepted",
     })
 
-    // Both funnel steps captured; the daily cache is never consulted for them.
-    expect(posthogCaptureMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(cache.getLastReportedDay).not.toHaveBeenCalled()
     expect(cache.setLastReportedDay).not.toHaveBeenCalled()
   })
@@ -348,7 +346,7 @@ describe("background analytics", () => {
     currentDate = new Date("2026-07-13T16:00:00.000Z")
     await captureFeatureUsedEventInBackground(properties)
 
-    expect(posthogCaptureMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(cache.setLastReportedDay).toHaveBeenNthCalledWith(1, "page_translation", "2026-07-13")
     expect(cache.setLastReportedDay).toHaveBeenNthCalledWith(2, "page_translation", "2026-07-14")
   })
@@ -372,7 +370,7 @@ describe("background analytics", () => {
       captureFeatureUsedEventInBackground(properties),
     ])
 
-    expect(posthogCaptureMock).toHaveBeenCalledOnce()
+    expect(fetchMock).toHaveBeenCalledOnce()
     expect(cache.getLastReportedDay).toHaveBeenCalledTimes(2)
     expect(cache.setLastReportedDay).toHaveBeenCalledOnce()
   })
@@ -395,7 +393,7 @@ describe("background analytics", () => {
       properties,
     )
 
-    expect(posthogCaptureMock).toHaveBeenCalledOnce()
+    expect(fetchMock).toHaveBeenCalledOnce()
   })
 
   it("continues reporting when the feature cache cannot be read", async () => {
@@ -418,7 +416,7 @@ describe("background analytics", () => {
       ...DEFAULT_FEATURE_PROVIDER,
     })
 
-    expect(posthogCaptureMock).toHaveBeenCalledOnce()
+    expect(fetchMock).toHaveBeenCalledOnce()
     expect(featureUsageCache.setLastReportedDay).toHaveBeenCalledOnce()
     expect(loggerWarnMock).toHaveBeenCalledWith(
       "[Analytics] Failed to read the daily feature usage cache",
@@ -446,19 +444,20 @@ describe("background analytics", () => {
       ...DEFAULT_FEATURE_PROVIDER,
     })
 
-    expect(posthogCaptureMock).toHaveBeenCalledOnce()
+    expect(fetchMock).toHaveBeenCalledOnce()
     expect(loggerWarnMock).toHaveBeenCalledWith(
       "[Analytics] Failed to write the daily feature usage cache",
       expect.any(Error),
     )
   })
 
-  it("does not cache a feature when capture fails", async () => {
+  it("does not cache a feature when upload fails", async () => {
     mockEnabledAnalyticsStorage()
     const { cache } = createMemoryFeatureUsageCache()
-    posthogCaptureMock.mockImplementationOnce(() => {
-      throw new Error("capture failed")
-    })
+    fetchMock
+      .mockRejectedValueOnce(new Error("network failed"))
+      .mockResolvedValueOnce(new Response(null, { status: 500 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
     const { captureFeatureUsedEventInBackground } = createAnalytics({
       featureUsageCache: cache,
     })
@@ -472,12 +471,13 @@ describe("background analytics", () => {
 
     await captureFeatureUsedEventInBackground(properties)
     await captureFeatureUsedEventInBackground(properties)
+    await captureFeatureUsedEventInBackground(properties)
 
-    expect(posthogCaptureMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
     expect(cache.setLastReportedDay).toHaveBeenCalledOnce()
   })
 
-  it("does not initialize PostHog when analytics is disabled", async () => {
+  it("does not upload when analytics is disabled", async () => {
     storageGetItemMock.mockResolvedValueOnce(false)
 
     const { captureFeatureUsedEventInBackground } = createAnalytics()
@@ -489,8 +489,7 @@ describe("background analytics", () => {
       ...DEFAULT_FEATURE_PROVIDER,
     })
 
-    expect(posthogInitMock).not.toHaveBeenCalled()
-    expect(posthogCaptureMock).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it("does not write feature cache state when analytics is disabled", async () => {
@@ -526,8 +525,7 @@ describe("background analytics", () => {
       ...DEFAULT_FEATURE_PROVIDER,
     })
 
-    expect(posthogInitMock).not.toHaveBeenCalled()
-    expect(posthogCaptureMock).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it("creates and persists a new anonymous distinct ID when one does not exist", async () => {
@@ -576,14 +574,9 @@ describe("background analytics", () => {
       ...DEFAULT_FEATURE_PROVIDER,
     })
 
-    expect(posthogInitMock).toHaveBeenCalledWith(
-      "phc_test",
-      expect.objectContaining({
-        bootstrap: {
-          distinctID: "00000000-0000-0000-0000-000000000001",
-        },
-      }),
-    )
+    expect(getUploadedPayloads()[0]).toMatchObject({
+      install_id: "00000000-0000-0000-0000-000000000001",
+    })
     expect(storageSetItemMock).not.toHaveBeenCalled()
   })
 
@@ -601,24 +594,18 @@ describe("background analytics", () => {
       ...DEFAULT_FEATURE_PROVIDER,
     })
 
-    expect(posthogInitMock).toHaveBeenCalledWith(
-      "phc_test",
-      expect.objectContaining({
-        bootstrap: {
-          distinctID: "install-123",
-        },
-      }),
-    )
+    expect(getUploadedPayloads()[0]).toMatchObject({
+      install_id: "install-123",
+    })
     expect(storageSetItemMock).not.toHaveBeenCalled()
   })
 
-  it("warns and no-ops when PostHog env configuration is missing", async () => {
+  it("warns and no-ops when WXT_BILLING_API_URL is missing", async () => {
     storageGetItemMock.mockResolvedValueOnce(true)
     const { cache } = createMemoryFeatureUsageCache()
 
     const { captureFeatureUsedEventInBackground } = createAnalytics({
-      apiHost: undefined,
-      apiKey: undefined,
+      apiBaseUrl: undefined,
       featureUsageCache: cache,
     })
     await captureFeatureUsedEventInBackground({
@@ -629,14 +616,13 @@ describe("background analytics", () => {
       ...DEFAULT_FEATURE_PROVIDER,
     })
 
-    expect(posthogInitMock).not.toHaveBeenCalled()
-    expect(posthogCaptureMock).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
     expect(cache.setLastReportedDay).not.toHaveBeenCalled()
     expect(loggerWarnMock).toHaveBeenCalledOnce()
   })
 
   it("keeps new safe business properties and coarse runtime information by default", () => {
-    const filtered = filterAnalyticsCaptureResult({
+    const filtered = filterAnalyticsPayload({
       event: "feature_used",
       properties: {
         token: "phc_test",
@@ -650,23 +636,8 @@ describe("background analytics", () => {
         action_id: "dictionary",
         action_name: "Dictionary",
         target_language: "cmn",
-        $browser: "Chrome",
-        $browser_version: "145.0.0.0",
-        $os: "Mac OS X",
-        $os_version: "15.5",
-        $device_type: "Desktop",
-        $timezone: "America/Vancouver",
-        $timezone_offset: 420,
-        $browser_language: "en-US",
-        $insert_id: "insert-123",
-        $time: 1234,
-        $lib: "web",
-        $lib_version: "1.360.2",
-        $process_person_profile: false,
         extension_version: "1.0.0",
       },
-      timestamp: new Date("2026-03-16T19:02:43.960Z"),
-      uuid: "test-uuid",
     }).properties
 
     expect(filtered).toEqual({
@@ -681,25 +652,12 @@ describe("background analytics", () => {
       action_id: "dictionary",
       action_name: "Dictionary",
       target_language: "cmn",
-      $browser: "Chrome",
-      $browser_version: "145.0.0.0",
-      $os: "Mac OS X",
-      $os_version: "15.5",
-      $device_type: "Desktop",
-      $timezone: "America/Vancouver",
-      $timezone_offset: 420,
-      $browser_language: "en-US",
-      $insert_id: "insert-123",
-      $time: 1234,
-      $lib: "web",
-      $lib_version: "1.360.2",
-      $process_person_profile: false,
       extension_version: "1.0.0",
     })
   })
 
   it("recursively removes sensitive, identifying, page, and SDK-internal properties", () => {
-    const captureResult = {
+    const capturePayload = {
       event: "feature_used",
       properties: {
         token: "phc_root_token_must_survive",
@@ -746,31 +704,10 @@ describe("background analytics", () => {
             },
           ],
         },
-        $set: {
-          safe_set_property: "kept",
-          content: "private content",
-        },
-        $set_once: {
-          safe_set_once_property: "kept",
-          password: "private password",
-        },
       },
-      $set: {
-        safe_top_level_set: "kept",
-        base_url: "https://private-provider.example",
-      },
-      $set_once: {
-        safe_top_level_set_once: "kept",
-        instructions: "private instructions",
-      },
-      timestamp: new Date("2026-03-16T19:02:43.960Z"),
-      uuid: "test-uuid",
-    } as unknown as CaptureResult
+    } as unknown as AnalyticsEventPayload
 
-    const filtered = filterAnalyticsCaptureResult(captureResult) as CaptureResult & {
-      $set?: Record<string, unknown>
-      $set_once?: Record<string, unknown>
-    }
+    const filtered = filterAnalyticsPayload(capturePayload)
 
     expect(filtered.properties).toEqual({
       token: "phc_root_token_must_survive",
@@ -781,10 +718,6 @@ describe("background analytics", () => {
         safe_nested_business_field: true,
         rows: [{ variant: "control" }],
       },
-      $set: { safe_set_property: "kept" },
-      $set_once: { safe_set_once_property: "kept" },
     })
-    expect(filtered.$set).toEqual({ safe_top_level_set: "kept" })
-    expect(filtered.$set_once).toEqual({ safe_top_level_set_once: "kept" })
   })
 })

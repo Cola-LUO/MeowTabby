@@ -7,11 +7,6 @@ import {
   resolveExtensionEnv,
 } from "../shared"
 
-const PRODUCTION_REQUIRED_ENV = {
-  WXT_POSTHOG_HOST: "https://us.i.posthog.com",
-  WXT_POSTHOG_API_KEY: "phc_test",
-} as const
-
 function parseResolvedExtensionEnv(
   rawEnv: Record<string, string | boolean | undefined>,
   isProd = false,
@@ -64,13 +59,11 @@ describe("extension env resolution", () => {
   it("passes through unrelated env vars untouched", () => {
     expect(
       resolveExtensionEnv({
-        WXT_POSTHOG_API_KEY: "phc_test",
-        WXT_POSTHOG_TEST_UUID: "00000000-0000-0000-0000-000000000001",
+        WXT_ANALYTICS_TEST_UUID: "00000000-0000-0000-0000-000000000001",
       }),
     ).toMatchObject({
       ...PRODUCTION_EXTENSION_ENV_DEFAULTS,
-      WXT_POSTHOG_API_KEY: "phc_test",
-      WXT_POSTHOG_TEST_UUID: "00000000-0000-0000-0000-000000000001",
+      WXT_ANALYTICS_TEST_UUID: "00000000-0000-0000-0000-000000000001",
     })
   })
 })
@@ -87,9 +80,7 @@ describe("extension env parsing", () => {
       WXT_BILLING_API_URL: PRODUCTION_EXTENSION_ENV_DEFAULTS.WXT_BILLING_API_URL,
       WXT_OFFICIAL_SITE_ORIGINS: ["https://readfrog.app", "https://www.readfrog.app"],
       WXT_AUTH_COOKIE_DOMAINS: ["readfrog.app", "localhost"],
-      WXT_POSTHOG_HOST: undefined,
-      WXT_POSTHOG_API_KEY: undefined,
-      WXT_POSTHOG_TEST_UUID: undefined,
+      WXT_ANALYTICS_TEST_UUID: undefined,
       WXT_ANALYTICS_DAILY_FEATURE_CACHE_ENABLED: false,
     })
   })
@@ -132,54 +123,13 @@ describe("extension env parsing", () => {
     ).toThrowError("must not include leading or trailing whitespace")
   })
 
-  it("requires PostHog env vars when PROD is true", () => {
-    expect(() =>
-      parseResolvedExtensionEnv(
-        {
-          WXT_POSTHOG_HOST: "https://us.i.posthog.com",
-        },
-        true,
-      ),
-    ).toThrowError("expected string, received undefined")
-  })
-
-  it("accepts Google and PostHog env vars when PROD is true", () => {
-    expect(
-      parseResolvedExtensionEnv(
-        {
-          ...PRODUCTION_REQUIRED_ENV,
-        },
-        true,
-      ),
-    ).toEqual({
+  it("accepts default production env vars without PostHog keys", () => {
+    expect(parseResolvedExtensionEnv({}, true)).toEqual({
       WXT_API_URL: PRODUCTION_EXTENSION_ENV_DEFAULTS.WXT_API_URL,
       WXT_BILLING_API_URL: PRODUCTION_EXTENSION_ENV_DEFAULTS.WXT_BILLING_API_URL,
       WXT_OFFICIAL_SITE_ORIGINS: ["https://netxmeow.top", "https://www.netxmeow.top"],
       WXT_AUTH_COOKIE_DOMAINS: ["netxmeow.top"],
-      WXT_POSTHOG_HOST: PRODUCTION_REQUIRED_ENV.WXT_POSTHOG_HOST,
-      WXT_POSTHOG_API_KEY: PRODUCTION_REQUIRED_ENV.WXT_POSTHOG_API_KEY,
-      WXT_POSTHOG_TEST_UUID: undefined,
-      WXT_ANALYTICS_DAILY_FEATURE_CACHE_ENABLED: false,
-    })
-  })
-
-  it("lets production parsing skip only the required Google and PostHog env vars", () => {
-    expect(
-      parseResolvedExtensionEnv(
-        {
-          WXT_OFFICIAL_SITE_ORIGINS: "https://netxmeow.top,https://www.netxmeow.top",
-        },
-        true,
-        true,
-      ),
-    ).toEqual({
-      WXT_API_URL: PRODUCTION_EXTENSION_ENV_DEFAULTS.WXT_API_URL,
-      WXT_BILLING_API_URL: PRODUCTION_EXTENSION_ENV_DEFAULTS.WXT_BILLING_API_URL,
-      WXT_OFFICIAL_SITE_ORIGINS: ["https://netxmeow.top", "https://www.netxmeow.top"],
-      WXT_AUTH_COOKIE_DOMAINS: ["netxmeow.top"],
-      WXT_POSTHOG_HOST: undefined,
-      WXT_POSTHOG_API_KEY: undefined,
-      WXT_POSTHOG_TEST_UUID: undefined,
+      WXT_ANALYTICS_TEST_UUID: undefined,
       WXT_ANALYTICS_DAILY_FEATURE_CACHE_ENABLED: false,
     })
   })
