@@ -103,7 +103,7 @@ describe("translation page sections", () => {
 
     const { container } = renderInRouter(<TranslationStyleSection />)
 
-    expect(screen.getByRole("combobox")).toBeInTheDocument()
+    expect(screen.getAllByRole("combobox")).toHaveLength(2)
     expect(container.querySelector("#style-preview")).toBeInTheDocument()
     expect(screen.queryByRole("link")).not.toBeInTheDocument()
   })
@@ -113,7 +113,7 @@ describe("translation page sections", () => {
 
     const { container } = renderInRouter(<TranslationStyleSection />)
 
-    expect(screen.queryByRole("combobox")).not.toBeInTheDocument()
+    expect(screen.getAllByRole("combobox")).toHaveLength(1)
     expect(container.querySelector("#style-preview")).not.toBeInTheDocument()
     expect(screen.getByRole("link")).toHaveAttribute("href", "/page-translation/custom-css")
   })

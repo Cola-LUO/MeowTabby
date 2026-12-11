@@ -5,6 +5,7 @@ import { i18n } from "@/utils/i18n"
 import { ConfigItem } from "../../../components/config-item"
 import { ConfigNavItem } from "../../../components/config-nav-item"
 import { ConfigSection } from "../../../components/config-section"
+import { FontStyleSelect } from "./font-style-select"
 import { PresetStyleSelect } from "./preset-style-select"
 import { StylePreview } from "./style-preview"
 
@@ -22,6 +23,9 @@ export function TranslationStyleSection() {
       id="translation-style"
       title={i18n.t("options.translation.translationStyle.title")}
     >
+      <ConfigItem title={i18n.t("options.translation.translationStyle.fontStyle")}>
+        <FontStyleSelect />
+      </ConfigItem>
       <ConfigItem
         title={i18n.t("options.translation.translationStyle.useCustomStyle")}
         description={i18n.t("options.translation.translationStyle.useCustomStyleDescription")}

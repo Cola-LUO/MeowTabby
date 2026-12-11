@@ -17,7 +17,11 @@ import {
   MIN_TRANSLATE_RATE,
   MIN_WORDS_PER_NODE,
 } from "@/utils/constants/translate"
-import { TRANSLATION_NODE_STYLE } from "@/utils/constants/translation-node-style"
+import {
+  DEFAULT_TRANSLATION_FONT_STYLE,
+  TRANSLATION_FONT_STYLES,
+  TRANSLATION_NODE_STYLE,
+} from "@/utils/constants/translation-node-style"
 import {
   isPageTranslationShortcutEmpty,
   isValidConfiguredPageTranslationShortcut,
@@ -49,11 +53,15 @@ export type PreloadConfig = z.infer<typeof preloadConfigSchema>
 export const translationNodeStylePresetSchema = z.enum(TRANSLATION_NODE_STYLE)
 export type TranslationNodeStylePreset = z.infer<typeof translationNodeStylePresetSchema>
 
+export const translationFontStyleSchema = z.enum(TRANSLATION_FONT_STYLES)
+export type TranslationFontStyle = z.infer<typeof translationFontStyleSchema>
+
 export const MAX_CUSTOM_CSS_LENGTH = 8192
 
 // Translation node style configuration
 export const translationNodeStyleConfigSchema = z.object({
   preset: translationNodeStylePresetSchema,
+  fontStyle: translationFontStyleSchema.default(DEFAULT_TRANSLATION_FONT_STYLE),
   isCustom: z.boolean(),
   customCSS: z.string().max(MAX_CUSTOM_CSS_LENGTH, "Custom CSS cannot exceed 8KB").nullable(),
 })

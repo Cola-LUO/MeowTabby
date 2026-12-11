@@ -653,6 +653,10 @@ options:
       description: Çeviri sonuçlarını orijinal metinden ayırt etmek için istediğiniz herhangi bir stili ayarlayın
       useCustomStyle: Özel CSS stili kullan
       useCustomStyleDescription: Yazı tipleri, animasyonlar ve dile özgü stiller dahil herhangi bir CSS'yi destekler
+      fontStyle: Ön tanımlı web yazı tipi stilini kullan
+      fontStyleOption:
+        default: Yeşil Sans-serif (Varsayılan)
+        adaptiveGreenKaiti: Uyarlanabilir Yeşil KaiTi
       presetStyle: Hazır stil
       cssEditor: CSS editörü
       cssEditorDescription: Kendi CSS'inizi yazın ve çevrilen metnin nasıl göründüğünü önizleyin.

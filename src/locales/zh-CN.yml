@@ -775,6 +775,10 @@ options:
       description: 设置任何你想要的样式以区分翻译结果和原文
       useCustomStyle: 使用自定义 CSS 样式
       useCustomStyleDescription: 支持任意 CSS，包括修改字体、动画、多语言差异化样式
+      fontStyle: 使用预设的网页字体样式
+      fontStyleOption:
+        default: 绿色黑体（默认）
+        adaptiveGreenKaiti: 自适应绿色楷体
       presetStyle: 预设样式
       cssEditor: CSS 编辑器
       cssEditorDescription: 编写自己的 CSS，并预览翻译文本的显示效果。

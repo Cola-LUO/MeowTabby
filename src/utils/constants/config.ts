@@ -40,14 +40,17 @@ import {
   DEFAULT_TRANSLATION_MODE_SHORTCUT_KEY,
 } from "./translate"
 import { DEFAULT_TRANSLATION_HUB_SHORTCUT_KEY } from "./translation-hub"
-import { TRANSLATION_NODE_STYLE_ON_INSTALLED } from "./translation-node-style"
+import {
+  DEFAULT_TRANSLATION_FONT_STYLE,
+  TRANSLATION_NODE_STYLE_ON_INSTALLED,
+} from "./translation-node-style"
 import { DEFAULT_TTS_CONFIG } from "./tts"
 
 export const CONFIG_STORAGE_KEY = "config"
 
 export const THEME_STORAGE_KEY = "theme"
 export const DEFAULT_DETECTED_CODE = "eng" as const
-export const CONFIG_SCHEMA_VERSION = 102
+export const CONFIG_SCHEMA_VERSION = 103
 
 export const DEFAULT_FLOATING_BUTTON_POSITION = 0.66
 export const DEFAULT_FLOATING_BUTTON_SIDE: FloatingButtonSide = "right"
@@ -110,6 +113,7 @@ const createDefaultTranslateConfig = (): Config["pageTranslation"] => ({
   },
   translationNodeStyle: {
     preset: TRANSLATION_NODE_STYLE_ON_INSTALLED,
+    fontStyle: DEFAULT_TRANSLATION_FONT_STYLE,
     isCustom: false,
     customCSS: null,
   },

@@ -653,6 +653,10 @@ options:
       description: 翻訳結果と原文を区別するために好みのスタイルを設定
       useCustomStyle: カスタム CSS スタイルを使用
       useCustomStyleDescription: 任意の CSS に対応、フォント、アニメーション、言語別スタイルなど
+      fontStyle: プリセットのWebフォントスタイルを使用
+      fontStyleOption:
+        default: グリーンゴシック体（デフォルト）
+        adaptiveGreenKaiti: 適応型グリーン楷書体
       presetStyle: プリセットスタイル
       cssEditor: CSSエディター
       cssEditorDescription: 独自の CSS を書いて、翻訳テキストの見え方をプレビューします。

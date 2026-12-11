@@ -775,6 +775,10 @@ options:
       description: Set any style you want to distinguish translation results from original text
       useCustomStyle: Use custom CSS style
       useCustomStyleDescription: Supports any CSS, including fonts, animations, and language-specific styles
+      fontStyle: Use preset web font style
+      fontStyleOption:
+        default: Green Sans-serif (Default)
+        adaptiveGreenKaiti: Adaptive Green KaiTi
       presetStyle: Preset style
       cssEditor: CSS editor
       cssEditorDescription: Write your own CSS and preview how translated text looks.

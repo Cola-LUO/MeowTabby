@@ -653,6 +653,10 @@ options:
       description: Đặt bất kỳ kiểu nào bạn muốn để phân biệt kết quả dịch với văn bản gốc
       useCustomStyle: Sử dụng kiểu CSS tùy chỉnh
       useCustomStyleDescription: Hỗ trợ bất kỳ CSS nào, bao gồm phông chữ, hoạt ảnh và kiểu dành riêng cho ngôn ngữ
+      fontStyle: Sử dụng kiểu phông chữ web cài sẵn
+      fontStyleOption:
+        default: Chữ không chân xanh lục (Mặc định)
+        adaptiveGreenKaiti: Khải thư xanh lục thích ứng
       presetStyle: Kiểu có sẵn
       cssEditor: Trình chỉnh sửa CSS
       cssEditorDescription: Viết CSS của riêng bạn và xem trước văn bản dịch trông thế nào.

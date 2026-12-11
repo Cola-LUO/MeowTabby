@@ -30,6 +30,37 @@ mkdir -p "$HOME/.meowtabby-edge-dev-profile" || {
   exit 1
 }
 
+# 清理残留的 MeowTabby 开发进程（仅限本项目的 wxt 与 9222/3333 端口，不误杀日常 Chrome）
+cleanup_stale_dev() {
+  local pids=""
+  pids+=$(lsof -tiTCP:3333 -sTCP:LISTEN 2>/dev/null)
+  pids+=$'\n'$(lsof -tiTCP:9222 -sTCP:LISTEN 2>/dev/null)
+  pids+=$'\n'$(pgrep -f "/Users/Luo_F/vs_code/MeowTabby/node_modules/wxt/bin/wxt.mjs" 2>/dev/null)
+  pids+=$'\n'$(pgrep -f "\.meowtabby-edge-dev-profile" 2>/dev/null)
+
+  local unique_pids
+  unique_pids=$(printf '%s\n' "$pids" | awk 'NF && !seen[$0]++')
+  if [ -n "$unique_pids" ]; then
+    echo "🧹 检测到残留的 MeowTabby 开发进程，正在清理..."
+    printf '%s\n' "$unique_pids" | xargs kill -TERM 2>/dev/null
+    for _ in 1 2 3 4 5 6; do
+      if [ -z "$(lsof -tiTCP:3333 -sTCP:LISTEN 2>/dev/null)" ] && [ -z "$(lsof -tiTCP:9222 -sTCP:LISTEN 2>/dev/null)" ]; then
+        break
+      fi
+      sleep 0.5
+    done
+    # 若仍有进程未退出，强制结束
+    local remaining
+    remaining=$(printf '%s\n' "$unique_pids" | while read -r pid; do kill -0 "$pid" 2>/dev/null && echo "$pid"; done)
+    if [ -n "$remaining" ]; then
+      printf '%s\n' "$remaining" | xargs kill -KILL 2>/dev/null
+      sleep 0.5
+    fi
+  fi
+}
+
+cleanup_stale_dev
+
 WXT_SKIP_ENV_VALIDATION=true \
 WXT_BILLING_API_URL=https://mtapi.netxmeow.top \
 WXT_DEV_ICON=true \
