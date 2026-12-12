@@ -19,6 +19,7 @@ import { clearBillingSession, setBillingSession } from "@/utils/billing/session"
 import { BILLING_LOGIN_URL } from "@/utils/billing/website"
 import { i18n } from "@/utils/i18n"
 import { logger } from "@/utils/logger"
+import { cn } from "@/utils/styles/utils"
 import { ConfigSection } from "../../components/config-section"
 import { PageLayout } from "../../components/page-layout"
 
@@ -265,7 +266,7 @@ export function AccountPage() {
       ) : (
         <div>
           <a
-            className={buttonVariants()}
+            className={cn(buttonVariants(), "bg-[#A67127] text-white hover:bg-[#A67127]/90")}
             href={BILLING_LOGIN_URL}
             target="_blank"
             rel="noopener noreferrer"

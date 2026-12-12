@@ -2,55 +2,62 @@
   background-color: var(--rf-background);
 }
 
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+/* 外层页面不需要滚动条：滚动发生在 [data-popup-scroll] 内部。
+   不能给根文档预留滚动条宽度，否则 popup 会先按 +6px 宽度弹出，再收窄造成闪缩。 */
+html,
+body {
+  scrollbar-width: none;
 }
 
-html::-webkit-scrollbar {
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
   width: 0;
   height: 0;
 }
 
-::-webkit-scrollbar-track {
+[data-popup-scroll]::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+/* 滚动区延伸到玻璃底栏下方，轨道底部让出底栏高度（h-10 = 40px），滚动条不进入底栏。 */
+[data-popup-scroll]::-webkit-scrollbar-track {
+  background: transparent;
+  margin-bottom: 40px;
+}
+
+[data-popup-scroll]::-webkit-scrollbar-corner {
   background: transparent;
 }
 
-::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
-::-webkit-scrollbar-button {
+[data-popup-scroll]::-webkit-scrollbar-button {
   display: none;
 }
 
-::-webkit-scrollbar-thumb {
+[data-popup-scroll]::-webkit-scrollbar-thumb {
   border-radius: 9999px;
   background-color: rgba(0, 0, 0, 0.1);
   border: 1px solid transparent;
   background-clip: content-box;
 }
 
-::-webkit-scrollbar-thumb:hover {
+[data-popup-scroll]::-webkit-scrollbar-thumb:hover {
   background-color: rgba(0, 0, 0, 0.18);
 }
 
-::-webkit-scrollbar-thumb:active {
+[data-popup-scroll]::-webkit-scrollbar-thumb:active {
   background-color: rgba(0, 0, 0, 0.24);
 }
 
-html.dark::-webkit-scrollbar-thumb,
-.dark ::-webkit-scrollbar-thumb {
+.dark [data-popup-scroll]::-webkit-scrollbar-thumb {
   background-color: rgba(255, 255, 255, 0.12);
 }
 
-html.dark::-webkit-scrollbar-thumb:hover,
-.dark ::-webkit-scrollbar-thumb:hover {
+.dark [data-popup-scroll]::-webkit-scrollbar-thumb:hover {
   background-color: rgba(255, 255, 255, 0.2);
 }
 
-html.dark::-webkit-scrollbar-thumb:active,
-.dark ::-webkit-scrollbar-thumb:active {
+.dark [data-popup-scroll]::-webkit-scrollbar-thumb:active {
   background-color: rgba(255, 255, 255, 0.26);
 }
 
@@ -69,26 +76,35 @@ html.dark::-webkit-scrollbar-thumb:active,
   }
 }
 
-/* 暖橙色玻璃底栏。 */
+/* 暖橙色液态玻璃底栏：低不透明度 + 轻模糊保留通透感，内高光与渐变描边模拟折射边缘。 */
 .popup-glass-footer {
   background: linear-gradient(
     105deg,
-    rgba(255, 250, 240, 0.4) 0%,
-    rgba(255, 230, 193, 0.25) 48%,
-    rgba(255, 197, 117, 0.4) 100%
+    rgba(255, 252, 245, 0.05) 0%,
+    rgba(255, 232, 198, 0.03) 48%,
+    rgba(255, 197, 117, 0.14) 100%
   );
-  border-top-color: rgba(255, 255, 255, 0.69);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
-  backdrop-filter: blur(16px) saturate(160%);
-  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.012);
+  border-top-color: transparent;
+  -webkit-backdrop-filter: blur(3px) saturate(190%);
+  backdrop-filter: blur(3px) saturate(190%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 1px 0 0 rgba(255, 255, 255, 0.35),
+    inset 0 -1px 0 rgba(255, 176, 59, 0.14),
+    inset 0 8px 14px -8px rgba(255, 255, 255, 0.55),
+    0 -4px 20px rgba(0, 0, 0, 0.02);
 }
 
 .dark .popup-glass-footer {
   background: linear-gradient(
     105deg,
-    rgba(40, 38, 42, 0.45) 0%,
-    rgba(74, 54, 40, 0.35) 50%,
-    rgba(132, 82, 33, 0.45) 100%
+    rgba(40, 38, 42, 0.28) 0%,
+    rgba(74, 54, 40, 0.2) 50%,
+    rgba(132, 82, 33, 0.3) 100%
   );
-  border-top-color: rgba(255, 199, 124, 0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 215, 160, 0.3),
+    inset 1px 0 0 rgba(255, 215, 160, 0.12),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.2),
+    inset 0 8px 14px -8px rgba(255, 215, 160, 0.18);
 }
