@@ -41,6 +41,15 @@ describe("decorateTranslationNode", () => {
     })
 
     expect(node.dataset.meowtabbyTranslationFontStyle).toBeUndefined()
+
+    await decorateTranslationNode(node, {
+      preset: "textColor",
+      fontStyle: "adaptiveRedKaiti",
+      isCustom: false,
+      customCSS: null,
+    })
+
+    expect(node.dataset.meowtabbyTranslationFontStyle).toBe("adaptiveRedKaiti")
   })
 
   it("injects preset styles for adaptiveGreenKaiti even when custom CSS is enabled", async () => {

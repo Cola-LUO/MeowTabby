@@ -17,6 +17,7 @@ export const DEFAULT_TRANSLATION_FONT_STYLE = "default"
 export const TRANSLATION_FONT_STYLES = [
   DEFAULT_TRANSLATION_FONT_STYLE,
   "adaptiveGreenKaiti",
+  "adaptiveRedKaiti",
 ] as const
 
 export const CUSTOM_TRANSLATION_NODE_ATTRIBUTE = "meowtabby-custom-translation-style"

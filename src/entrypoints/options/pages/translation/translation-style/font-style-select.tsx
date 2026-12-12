@@ -26,6 +26,10 @@ const FONT_STYLE_PREVIEW_STYLES: Record<TranslationFontStyle, CSSProperties> = {
     color: "color-mix(in oklch, #00BB7C 65%, oklch(from currentColor l 0.157 160.32))",
     fontFamily: '"Kaiti SC", "STKaiti", "KaiTi", "楷体", serif',
   },
+  adaptiveRedKaiti: {
+    color: "color-mix(in oklch, #ff0000 85%, oklch(from currentColor l 0.157 160.32))",
+    fontFamily: '"Kaiti SC", "STKaiti", "KaiTi", "楷体", serif',
+  },
 }
 
 /** Bare font-style control. Callers own the surrounding label and layout. */

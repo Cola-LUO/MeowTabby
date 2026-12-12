@@ -657,6 +657,7 @@ options:
       fontStyleOption:
         default: Yeşil Sans-serif (Varsayılan)
         adaptiveGreenKaiti: Uyarlanabilir Yeşil KaiTi
+        adaptiveRedKaiti: Uyarlanabilir Kırmızı KaiTi
       presetStyle: Hazır stil
       cssEditor: CSS editörü
       cssEditorDescription: Kendi CSS'inizi yazın ve çevrilen metnin nasıl göründüğünü önizleyin.

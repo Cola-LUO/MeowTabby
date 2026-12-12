@@ -50,3 +50,10 @@
   color: color-mix(in oklch, #00bb7c 65%, oklch(from currentColor l 0.157 160.32)) !important;
   font-family: "Kaiti SC", "STKaiti", "KaiTi", "楷体", serif !important;
 }
+
+[data-meowtabby-translation-font-style="adaptiveRedKaiti"],
+[data-meowtabby-translation-font-style="adaptiveRedKaiti"]
+  *:not(:where(.read-frog-inline-atom, .read-frog-inline-atom *)) {
+  color: color-mix(in oklch, #ff0000 85%, oklch(from currentColor l 0.157 160.32)) !important;
+  font-family: "Kaiti SC", "STKaiti", "KaiTi", "楷体", serif !important;
+}

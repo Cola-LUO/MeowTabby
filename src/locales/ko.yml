@@ -657,6 +657,7 @@ options:
       fontStyleOption:
         default: 그린 고딕(기본값)
         adaptiveGreenKaiti: 적응형 그린 해서체
+        adaptiveRedKaiti: 적응형 레드 해서체
       presetStyle: 프리셋 스타일
       cssEditor: CSS 편집기
       cssEditorDescription: 직접 작성한 CSS로 번역 텍스트가 어떻게 보이는지 미리 봅니다.

@@ -779,6 +779,7 @@ options:
       fontStyleOption:
         default: Green Sans-serif (Default)
         adaptiveGreenKaiti: Adaptive Green KaiTi
+        adaptiveRedKaiti: Adaptive Red KaiTi
       presetStyle: Preset style
       cssEditor: CSS editor
       cssEditorDescription: Write your own CSS and preview how translated text looks.

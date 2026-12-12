@@ -657,6 +657,7 @@ options:
       fontStyleOption:
         default: グリーンゴシック体（デフォルト）
         adaptiveGreenKaiti: 適応型グリーン楷書体
+        adaptiveRedKaiti: 適応型レッド楷書体
       presetStyle: プリセットスタイル
       cssEditor: CSSエディター
       cssEditorDescription: 独自の CSS を書いて、翻訳テキストの見え方をプレビューします。

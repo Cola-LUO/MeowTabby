@@ -657,6 +657,7 @@ options:
       fontStyleOption:
         default: Зелёный гротеск (по умолчанию)
         adaptiveGreenKaiti: Адаптивный зелёный KaiTi
+        adaptiveRedKaiti: Адаптивный красный KaiTi
       presetStyle: Предустановленный стиль
       cssEditor: CSS-редактор
       cssEditorDescription: Напишите собственный CSS и посмотрите, как выглядит переведённый текст.

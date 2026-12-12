@@ -779,6 +779,7 @@ options:
       fontStyleOption:
         default: 绿色黑体（默认）
         adaptiveGreenKaiti: 自适应绿色楷体
+        adaptiveRedKaiti: 自适应红色楷体
       presetStyle: 预设样式
       cssEditor: CSS 编辑器
       cssEditorDescription: 编写自己的 CSS，并预览翻译文本的显示效果。

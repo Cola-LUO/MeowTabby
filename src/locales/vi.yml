@@ -657,6 +657,7 @@ options:
       fontStyleOption:
         default: Chữ không chân xanh lục (Mặc định)
         adaptiveGreenKaiti: Khải thư xanh lục thích ứng
+        adaptiveRedKaiti: Khải thư đỏ thích ứng
       presetStyle: Kiểu có sẵn
       cssEditor: Trình chỉnh sửa CSS
       cssEditorDescription: Viết CSS của riêng bạn và xem trước văn bản dịch trông thế nào.
