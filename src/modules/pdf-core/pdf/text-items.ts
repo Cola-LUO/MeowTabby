@@ -1,5 +1,7 @@
 import type { PDFPageProxy } from "pdfjs-dist"
 
+export type PdfFontFamily = "serif" | "sans"
+
 export interface PdfTextItem {
   str: string
   x: number
@@ -10,6 +12,8 @@ export interface PdfTextItem {
   fontName: string
   /** 是否为加粗字体（仅 true 时写入，保持向后兼容） */
   bold?: boolean
+  /** 衬线/无衬线字族（仅明确识别到时写入，保持向后兼容） */
+  fontFamily?: PdfFontFamily
   /** 内容流序号：getTextContent 返回数组中的先后（过滤保序），阅读序 cid 的依据 */
   order: number
 }
@@ -29,6 +33,26 @@ export function isBoldFont(fontName: string, meta?: PdfFontMeta): boolean {
   if (meta?.bold === true || meta?.black === true) return true
   const candidates = [meta?.name, meta?.fontFamily, fontName]
   return candidates.some((s) => typeof s === "string" && s.length > 0 && BOLD_NAME_RE.test(s))
+}
+
+const SANS_NAME_RE =
+  /(?:sans|arial|helvetica|calibri|verdana|tahoma|trebuchet|segoe|roboto|myriad|frutiger|univers|futura|optima|cmss|lmsans|ecss|sfss|phv[a-z0-9]*|nimbussan|dejavusans|notosans|sourcehansans|pingfang|yahei|simhei|heiti|gothic|(?<![a-z])(?:inter|lato|gill)(?![a-z]))/i
+
+const SERIF_NAME_RE =
+  /(?:serif|times|roman|georgia|cambria|garamond|palatino|baskerville|bookman|century|minion|charter|libertine|stix|termes|pagella|cmr\d|cmbx|cmti|cmcsc|lmroman|sfrm|sfbx|ecrm|nimbusrom|ptmr|ptmb|utmr|advot|palladio|pplr|song|simsun|ming|mincho)/i
+
+/** 判断 PDF 字体的衬线/无衬线字族。不把 pdf.js 的 `"sans-serif"` 回退当成正信号。 */
+export function classifyFontFamily(
+  fontName: string,
+  meta?: PdfFontMeta,
+): PdfFontFamily | undefined {
+  const names = [meta?.name, fontName].filter(
+    (s): s is string => typeof s === "string" && s.length > 0,
+  )
+  if (names.some((s) => SANS_NAME_RE.test(s))) return "sans"
+  if (names.some((s) => SERIF_NAME_RE.test(s))) return "serif"
+  if (meta?.fontFamily === "serif") return "serif"
+  return undefined
 }
 
 const ASCENT = 0.8
@@ -61,10 +85,12 @@ export function normalizeItems(
     const t = it.transform
     if (Math.abs(t[1] ?? 0) > 0.01 || Math.abs(t[2] ?? 0) > 0.01) continue
     const fontName = it.fontName ?? ""
-    const bold = isBoldFont(fontName, {
+    const fontMeta: PdfFontMeta = {
       fontFamily: _styles?.[fontName]?.fontFamily,
       ...fontLookup?.[fontName],
-    })
+    }
+    const bold = isBoldFont(fontName, fontMeta)
+    const fontFamily = classifyFontFamily(fontName, fontMeta)
     const item: PdfTextItem = {
       str: it.str,
       // getTextContent 的 transform 是原始 PDF user space；渲染 viewport 以 CropBox
@@ -77,6 +103,7 @@ export function normalizeItems(
       order: out.length,
     }
     if (bold) item.bold = true
+    if (fontFamily) item.fontFamily = fontFamily
     out.push(item)
   }
   // small-caps 等场景把单词拆成紧邻单字符 item，预合并避免拦腰截断

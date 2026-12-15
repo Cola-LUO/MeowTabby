@@ -1,11 +1,11 @@
 import type { ClusterLayoutTarget } from "./modules/viewer/trans-units"
 import { AnnotationMode, TextLayer } from "pdfjs-dist"
 import { ContentScriptContext } from "wxt/utils/content-script-context"
+import { browser } from "#imports"
 import selectionStyles from "@/assets/styles/theme.css?inline"
 import { mountSelectionUI } from "@/entrypoints/selection.content/mount-selection-ui"
 import {
   isKeepOnlyItem,
-  estimateBaseLeading,
   rendersText,
   flipRegionY,
   type AssignedBlock,
@@ -47,9 +47,13 @@ import {
   FALLBACK_COLOR,
   type DebugPanel,
 } from "./modules/viewer/debug-panel"
-import { SCALE_STEPS } from "./modules/viewer/fit-text"
 import { readMixedText } from "./modules/viewer/mixed-text"
-import { pageTypography } from "./modules/viewer/page-typography"
+import { convergePageBodyScales, refitOverflowingUnits } from "./modules/viewer/page-layout-sync"
+import {
+  BODY_UNIFORM_FLOOR_SCALE,
+  createDocumentFontPolicy,
+  pageTypography,
+} from "./modules/viewer/page-typography"
 import { createPageHost, type PageHost } from "./modules/viewer/pagehost"
 import { createParagraphHover } from "./modules/viewer/paragraph-hover"
 import { createPreviewPainter } from "./modules/viewer/preview-paint"
@@ -59,7 +63,6 @@ import {
   applyTextZOrder,
   type BlockView,
 } from "./modules/viewer/render-view"
-import { LINE_HEIGHT, halfLeading } from "./modules/viewer/text-metrics"
 import {
   buildTranslationUnits,
   createTranslationPlanState,
@@ -178,6 +181,45 @@ function renderOpenPdfButton(app: HTMLElement): void {
   app.replaceChildren(wrap)
 }
 
+const MAX_UI_ZOOM = 1.5
+
+function applyUiZoomCap(zoomFactor: number): void {
+  const cap = zoomFactor > MAX_UI_ZOOM ? MAX_UI_ZOOM / zoomFactor : 1
+  document.documentElement.style.setProperty("--pdf-ui-zoom-cap", String(cap))
+}
+
+async function watchUiZoomCap(): Promise<void> {
+  const tabs = browser?.tabs
+  if (!tabs?.getCurrent || !tabs?.getZoom) return
+  try {
+    const tab = await tabs.getCurrent()
+    if (!tab?.id) return
+    const tabId = tab.id
+    let knownZoom = await tabs.getZoom(tabId)
+    let knownDpr = window.devicePixelRatio || 1
+    applyUiZoomCap(knownZoom)
+
+    // 同步 resize 钩子：Cmd+/Cmd- 改变缩放时 devicePixelRatio 会在当前帧同步变化，
+    // 立即按比例重算 --pdf-ui-zoom-cap，避免等异步 onZoomChange 导致先放大闪一下再缩回。
+    window.addEventListener("resize", () => {
+      const dpr = window.devicePixelRatio || 1
+      if (Math.abs(dpr - knownDpr) <= 1e-4) return
+      knownZoom = knownZoom * (dpr / knownDpr)
+      knownDpr = dpr
+      applyUiZoomCap(knownZoom)
+    })
+
+    tabs.onZoomChange?.addListener((info) => {
+      if (info.tabId !== tabId) return
+      knownZoom = info.newZoomFactor
+      knownDpr = window.devicePixelRatio || 1
+      applyUiZoomCap(knownZoom)
+    })
+  } catch {
+    // 非扩展环境或未就绪时保持默认 1
+  }
+}
+
 async function main(): Promise<void> {
   installErrorBanner()
   const config = await getLocalConfig()
@@ -228,10 +270,16 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
     { forceWasm: new URLSearchParams(location.search).has("wasm") },
   )
   app.textContent = "正在加载 PDF…"
+  const initialConfig = await getLocalConfig()
+  let targetLang = to || initialConfig?.language.targetCode || ""
   const doc: PDFDocumentProxy = await loadPdf(pdfUrl)
 
   // ---------- UI 骨架：debug-panel 顶栏 + two-pane（左原文 / 右 canvas 副本 + 译文层） ----------
-  const panel: DebugPanel = createDebugPanel(document, { classes: runner.names })
+  const panel: DebugPanel = createDebugPanel(document, {
+    classes: runner.names,
+    totalPages: doc.numPages,
+  })
+  void watchUiZoomCap()
   const panes = createTwoPane(document)
   const paneWrap = document.createElement("div")
   paneWrap.className = "two-pane"
@@ -388,6 +436,9 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
   let pdfSummary = ""
   let summaryChecked = false
   let abstractHeading: PageAnalysis["blocks"][number]["paras"][number] | undefined
+  const docFontPolicy = createDocumentFontPolicy()
+  const pageBodyScales = new Map<number, number>()
+  let bodyUniformFloorScale = BODY_UNIFORM_FLOOR_SCALE
   function makeTranslator() {
     const version = translationVersion
     const next = createTranslateScheduler({
@@ -439,6 +490,7 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
     panel.setRegions(best.regions ? panel.regionsVisible(best.regions) : [])
   }
   panes.left.addEventListener("scroll", syncExportTarget)
+  panes.right.addEventListener("scroll", syncExportTarget)
 
   // ---------- 右键菜单：四种 PDF 导出（替代浏览器对 canvas 原生的"复制图片/另存为"） ----------
   const exportMenu = document.createElement("div")
@@ -654,6 +706,9 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
     const rotated = st.rotate !== 0
     drawRegions(st, page.regionsDown)
     st.right.transLayer.replaceChildren()
+    const docFonts = docFontPolicy.observe(page.blocks)
+    const typography = pageTypography(page.blocks, { targetLang, fonts: docFonts })
+    bodyUniformFloorScale = typography.bodyUniformFloorScale
     const views = renderBlocks(
       st.right,
       page.blocks,
@@ -661,14 +716,7 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
       rotated ? (box) => blockDisplayTransform(box, st.pageWu, st.pageHu, st.rotate) : undefined,
       pending,
       undefined,
-      pageTypography(
-        page.blocks,
-        estimateBaseLeading(
-          page.items,
-          page.regionsUp.filter((region) => region.className === "plain text"),
-        ),
-        (block) => (block.region ? estimateBaseLeading(page.items, [block.region]) : 0),
-      ),
+      typography,
       { items: page.items, pageWu: st.pageWu },
     )
     paragraphHover.install(
@@ -777,6 +825,8 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
     flowFinished = false
     pageViews.clear()
     translationPlans.clear()
+    docFontPolicy.reset()
+    pageBodyScales.clear()
     for (const st of states) if (st.processed) applyPage(st)
     if (states.every((st) => st.processed)) finishFlow()
     syncExportTarget()
@@ -824,7 +874,14 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
       })
     }
     for (const s of solved) applyClusterLayout(s.box, s.result)
-    refitOverflowingUnits(translations.map(({ unit }) => unit))
+    const units = translations.map(({ unit }) => unit)
+    refitOverflowingUnits(units, layoutInputOf)
+    convergePageBodyScales({
+      units,
+      layoutInputOf,
+      floorScale: bodyUniformFloorScale,
+      pageBodyScales,
+    })
   }
 
   /** 求解输入：几何来自 target（renderBlocks 建盒时的原位几何），文本取盒内已回填的内容。
@@ -841,104 +898,6 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
       lineHeight: t.lineHeight,
       startScale,
       singleLine: t.singleLine,
-    }
-  }
-
-  /** 单元的全部白盒：合并组以 part 白盒为准（与原行为一致），其余单元用求解目标里的盒。 */
-  function unitBoxes(u: Unit): HTMLElement[] {
-    return u.groupBoxes ? u.groupBoxes.map((b) => b.box) : u.layoutTargets.map((t) => t.box)
-  }
-
-  function boxHalfLeading(box: HTMLElement): number {
-    const fs = Number.parseFloat(box.style.fontSize)
-    const lh = Number.parseFloat(box.style.lineHeight) || LINE_HEIGHT
-    return Number.isFinite(fs) && fs > 0 ? halfLeading(fs, lh) : 0
-  }
-
-  /** 实测溢出（允许末行下方半行距 + 2px 取整容差）：判据只能是 scrollHeight —— 盒高已被求解器写死
-   *  （applyClusterLayout 写 height），offsetHeight 恒等于 height，拿它判会变成永远为假的死代码。 */
-  function overflowingBoxes(u: Unit): HTMLElement[] {
-    return unitBoxes(u).filter((b) => b.scrollHeight > b.clientHeight + boxHalfLeading(b) + 2)
-  }
-
-  /** 盒的当前档位：DOM 实际字号 ÷ 建盒基准字号（两者分别由 applyClusterLayout / renderBlocks 写入）。 */
-  function currentScale(box: HTMLElement): number {
-    const base = Number.parseFloat(box.dataset.baseFontSize ?? "")
-    const fs = Number.parseFloat(box.style.fontSize)
-    return Number.isFinite(base) && base > 0 && Number.isFinite(fs) ? fs / base : 1
-  }
-
-  const lhRound = (v: number): number => Math.round(v * 10) / 10
-
-  /** 排完实测复核：分配与求解用的都是**估算**（jsdom 无布局、真机字体也有差），回填后按 DOM 实测
-   *  复核"内容是否真的超出了盒"。按**代价从小到大**分两阶段修：
-   *
-   *  **阶段 A · 只降行高（字号不动）**：行高是**连续量**、字号是**离散档位**（一跳就 10%）。
-   *  "估算比真实少算一行"这类小误差，用降行高吸收代价最小 —— 字号仍与原文一致，盒内也不留大片空白。
-   *  **阶段 B · 行高降到底仍溢出，才缩字号**：此时行高锁在底线，否则阶段 2 会按"填满原位高"
-   *  把刚缩下去的内容又填回来（字号小了、行高更大，内容反而不降），等于白缩。
-   *
-   *  **盒高不动（不补框）**：盒高恒为求解结果，两阶段都失败时裁切超出框的内容，绝不向外长。
-   *  降到下限仍超则告警，保留白底。
-   *  jsdom 下 scrollHeight/clientHeight 恒 0 → 天然跳过，不污染单测。 */
-  function refitOverflowingUnits(units: Unit[]): void {
-    const LH_STEP_DOWN = 0.1
-    for (const u of units) {
-      let bad = overflowingBoxes(u)
-      if (bad.length === 0) continue
-      // 阶段 A：只降行高（档位锁定在当前值，禁止阶段 1 顺手缩字号）
-      // 严格单行盒允许下探到 1.0，多行盒仍守住 LINE_HEIGHT (1.3) 下限
-      const startLh = Math.max(
-        ...bad.map((b) => Number.parseFloat(b.style.lineHeight) || LINE_HEIGHT),
-      )
-      const minFloor = bad.some((b) => b.dataset.singleLine === "1") ? 1.0 : LINE_HEIGHT
-      let fixed = false
-      for (
-        let lh = lhRound(startLh - LH_STEP_DOWN);
-        lh >= minFloor - 1e-6;
-        lh = lhRound(lh - LH_STEP_DOWN)
-      ) {
-        bad.forEach((b) => {
-          const boxFloor = b.dataset.singleLine === "1" ? 1.0 : LINE_HEIGHT
-          if (lh < boxFloor - 1e-6) return
-          const t = u.layoutTargets.find((x) => x.box === b)
-          if (!t) return
-          const s = currentScale(b)
-          applyClusterLayout(
-            b,
-            solveClusterLayout({ ...layoutInputOf(t, s), lineHeight: lh, scales: [s] }),
-          )
-        })
-        bad = overflowingBoxes(u)
-        if (bad.length === 0) {
-          fixed = true
-          break
-        }
-      }
-      if (fixed) continue
-
-      // 阶段 B：行高已到底仍溢出 → 缩字号（行高锁在底线）
-      for (const scale of SCALE_STEPS) {
-        if (scale >= 1) continue
-        // 合并组：按新档位重新分配容量并重填；其余单元的内容分配与档位无关，无需重填
-        u.refit?.(scale)
-        u.layoutTargets.forEach((t) =>
-          applyClusterLayout(
-            t.box,
-            solveClusterLayout({ ...layoutInputOf(t, scale), lineHeight: LINE_HEIGHT }),
-          ),
-        )
-        if (overflowingBoxes(u).length === 0) {
-          fixed = true
-          break
-        }
-      }
-      if (!fixed) {
-        console.warn(
-          "[render] 降字号到下限仍有盒内容溢出（超出框的内容已裁切）：" +
-            `可用高 ${Math.round(u.layoutTargets[0]?.availHeight ?? 0)}px，${bad.length} 个白盒`,
-        )
-      }
     }
   }
 
@@ -1079,6 +1038,10 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
       }
       if (current === settingsSnapshot) return
       settingsSnapshot = current
+      if (!to) {
+        const latestConfig = await getLocalConfig()
+        targetLang = latestConfig?.language.targetCode || ""
+      }
       recordedDocumentTranslation = false
       replayProcessedPages(true)
       showExportToast("检测到设置变化，正在重新翻译…")

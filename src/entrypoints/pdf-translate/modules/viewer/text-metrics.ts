@@ -8,6 +8,9 @@
 /** 单行高系数：与 `viewer.css` 的 `.trans-cluster { line-height: 1.3 }` 保持一致 */
 export const LINE_HEIGHT = 1.3
 
+/** 严格单行盒（原文仅 1 行，原位盒高不含行间距）使用的紧凑行高系数 */
+export const SINGLE_LINE_HEIGHT = 1.1
+
 const CJK_RE = /[\u2E80-\u9FFF\u3000-\u303F\uFF00-\uFFEF]/
 const ASCII_RE = /[A-Za-z0-9]/
 

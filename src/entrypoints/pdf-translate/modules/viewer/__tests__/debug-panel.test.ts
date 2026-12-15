@@ -106,4 +106,54 @@ describe("debug panel", () => {
     range.dispatchEvent(new Event("input"))
     expect(calls).toBe(2)
   })
+
+  it("传入 totalPages 时显示顺序页码 x/x，setPage 同步更新且点击外部收起三级面板", () => {
+    const p = createDebugPanel(document, { classes: [], totalPages: 18 })
+    document.body.appendChild(p.root)
+
+    const pill = document.querySelector<HTMLElement>(".pdf-page-indicator")!
+    expect(pill.hidden).toBe(false)
+    expect(pill.textContent).toBe("1/18")
+
+    p.setPage(16)
+    expect(pill.textContent).toBe("16/18")
+
+    const toggle = document.querySelector<HTMLButtonElement>('button[aria-label="设置"]')!
+    const adv = document.querySelector<HTMLButtonElement>(".adv-toggle")!
+    toggle.click()
+    adv.click()
+    expect(p.root.classList.contains("open")).toBe(true)
+    expect(adv.classList.contains("active")).toBe(true)
+
+    // 再次点击高级选项可收起；打开后点击页面外部也一同收起
+    adv.click()
+    expect(p.root.classList.contains("open")).toBe(false)
+    expect(adv.classList.contains("active")).toBe(false)
+
+    adv.click()
+    expect(p.root.classList.contains("open")).toBe(true)
+    document.body.click()
+    expect(p.root.classList.contains("open")).toBe(false)
+    expect(p.actions.hidden).toBe(true)
+  })
+
+  it("隐藏原文按钮位于高级选项左侧，点击切换 body.pdf-hide-source 与激活态", () => {
+    createDebugPanel(document, { classes: [] })
+    document.querySelector<HTMLButtonElement>('button[aria-label="设置"]')!.click()
+
+    const buttons = Array.from(document.querySelectorAll("#pdf-tool-actions button"))
+    expect(buttons.map((b) => b.textContent)).toEqual(["隐藏原文", "高级选项"])
+
+    const sourceBtn = buttons[0] as HTMLButtonElement
+    expect(sourceBtn.getAttribute("aria-pressed")).toBe("false")
+    sourceBtn.click()
+    expect(document.body.classList.contains("pdf-hide-source")).toBe(true)
+    expect(sourceBtn.classList.contains("active")).toBe(true)
+    expect(sourceBtn.getAttribute("aria-pressed")).toBe("true")
+
+    sourceBtn.click()
+    expect(document.body.classList.contains("pdf-hide-source")).toBe(false)
+    expect(sourceBtn.classList.contains("active")).toBe(false)
+    expect(sourceBtn.getAttribute("aria-pressed")).toBe("false")
+  })
 })

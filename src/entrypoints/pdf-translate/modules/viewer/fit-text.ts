@@ -25,8 +25,8 @@ import { LINE_HEIGHT, rowsNeeded } from "./text-metrics"
 // 度量口径唯一来源是 text-metrics.ts；这里 re-export 保住既有 import 路径
 export { LINE_HEIGHT } from "./text-metrics"
 
-/** 缩字号档位（等比，下限约 0.6）：整组统一作用，视觉一致 */
-export const SCALE_STEPS: number[] = [1, 0.9, 0.81, 0.73, 0.66]
+/** 缩字号档位（5% 细档，最低档 0.55；搭配 1.05× 起算约覆盖原文字号 0.58×）：强绑定下避免一跳 10% 过粗 */
+export const SCALE_STEPS: number[] = [1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55]
 
 /** 每盒保底字符数：防"孤字盒"——一盒里只有两三个字，比留白更难看；
  *  同时保证"后盒零字露出未翻译原文"不会发生 */

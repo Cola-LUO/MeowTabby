@@ -1,5 +1,5 @@
 import type { Region } from "../layout/model-runner"
-import { sameTextLine, type PdfTextItem } from "../pdf/text-items"
+import { sameTextLine, type PdfFontFamily, type PdfTextItem } from "../pdf/text-items"
 
 /** 行摘要（阅读顺序，上→下）：跨栏合并闸门/裁信的数据基础，不含 y（顺序即语义） */
 export interface ParaLine {
@@ -20,6 +20,8 @@ export interface Paragraph {
   lines: ParaLine[]
   /** 整段加粗（段内有效字符加粗占比达到阈值时写入 true） */
   bold?: boolean
+  /** 段落字族（段内有效字符加权得出，未知时不写入） */
+  fontFamily?: PdfFontFamily
   /** 跨栏合并组的成员段标记 */
   soloCluster?: boolean
 }
@@ -347,11 +349,15 @@ function mergeParagraphs(
     }
     let totalChars = 0
     let boldChars = 0
+    let serifChars = 0
+    let sansChars = 0
     for (const it of allItems) {
       const len = it.str.replace(/\s+/g, "").length
       if (len === 0) continue
       totalChars += len
       if (it.bold) boldChars += len
+      if (it.fontFamily === "serif") serifChars += len
+      else if (it.fontFamily === "sans") sansChars += len
     }
     const para: Paragraph = {
       x: Math.min(...cur.map((l) => l.x)),
@@ -364,6 +370,7 @@ function mergeParagraphs(
       lines: cur.map((l) => ({ x: l.x, w: l.w, h: l.h, text: l.text })),
     }
     if (totalChars > 0 && boldChars / totalChars >= BOLD_PARA_RATIO) para.bold = true
+    if (serifChars + sansChars > 0) para.fontFamily = serifChars >= sansChars ? "serif" : "sans"
     paras.push(para)
     cur = []
   }

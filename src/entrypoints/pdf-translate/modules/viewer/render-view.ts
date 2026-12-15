@@ -18,6 +18,8 @@ export interface BlockCluster {
   lineHeight?: number
   /** 原文簇是否为严格单行（仅单段且 lineCount === 1） */
   singleLine?: boolean
+  /** 是否参与同页多行正文统一档位收敛（plain text 且非严格单行） */
+  bodyUniform?: boolean
 }
 
 export interface RenderLayoutContext {
@@ -358,22 +360,28 @@ export function renderBlocks(
         ? `transform:rotate(${t.rotateDeg}deg);transform-origin:top left;`
         : ""
       const fontSize = median(group.map((p) => p.fontSize)) || 12
-      const boxFontSize = typography?.fontSizeFor(block) ?? Math.max(fontSize * 0.9, 6)
+      const clusterCtx = { singleLine, boxHeight: box.h }
+      const boxFontSize = typography?.fontSizeFor(block, clusterCtx) ?? Math.max(fontSize * 0.9, 6)
+      const boxLineHeight = typography?.lineHeightFor(block, clusterCtx)
+      const fontFamily = typography?.fontFamilyFor?.(block)
       // 占位段独簇（上方强制）→ 盒背景透明、不填文字：原文透出，回填目标留给 Task 8
       const isPending = group.every((p) => pendingSet.has(p))
       // 占位盒用 background-color 长属性：jsdom 不解析 shorthand "background:transparent"（测试环境），
       // 浏览器侧两者等价
       const bg = isPending ? "background-color:transparent" : "background:#fff"
       const fontWeight = isClusterBold(group) ? "font-weight:700;" : ""
+      const lineHeightCss = boxLineHeight !== undefined ? `line-height:${boxLineHeight};` : ""
       const bottomPad = computeBottomPad(box, obstacles)
       const cluster = doc.createElement("div")
-      cluster.className = "trans-cluster"
+      cluster.className = fontFamily
+        ? `trans-cluster trans-cluster--${fontFamily}`
+        : "trans-cluster"
       // height 而非 min-height（overflow:hidden 语义，溢出由统一求解器接管）：
       // 盒高是求解结果（cluster-layout.ts），建盒时先用原位高占位，
       // 回填后由 applyClusterLayout 覆盖 —— 内容永远不许把盒子撑大
       cluster.style.cssText =
         `position:absolute;left:${t.left}px;top:${t.top}px;` +
-        `width:${t.width}px;height:${t.height}px;padding-bottom:${bottomPad}px;${bg};font-size:${boxFontSize}px;${fontWeight}` +
+        `width:${t.width}px;height:${t.height}px;padding-bottom:${bottomPad}px;${bg};font-size:${boxFontSize}px;${lineHeightCss}${fontWeight}` +
         `pointer-events:auto;${rot}`
       // 原位高/字号落成 data 属性：验收（clustersOvergrown）与统一求解器都要用，
       // 而 jsdom 下 offsetHeight 恒 0，不能靠实测 DOM 反推几何
@@ -388,8 +396,9 @@ export function renderBlocks(
         idx,
         geo: box,
         fontSize: boxFontSize,
-        lineHeight: typography?.lineHeightFor(block),
+        lineHeight: boxLineHeight,
         singleLine,
+        bodyUniform: block.region?.className === "plain text" && !singleLine,
       }
     })
     host.transLayer.appendChild(el)

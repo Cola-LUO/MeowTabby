@@ -60,6 +60,21 @@ body {
 }
 .pane-left {
   border-right: 1px solid var(--border);
+  transition:
+    flex-grow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+body.pdf-hide-source .pane-left {
+  flex: 0 0 0;
+  width: 0;
+  min-width: 0;
+  padding-left: 0;
+  padding-right: 0;
+  border-right-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 .page-host {
   margin: 0 auto 24px;
@@ -75,82 +90,193 @@ body {
   background: rgba(255, 224, 82, 0.28);
 }
 
-/* ===== 左上角设置入口：操作按钮在图标右侧展开 ===== */
+/* ===== 左上角一体化透明磨砂胶囊（参考主弹出层红框分段器：浅灰透明轨道 + 纯白悬浮滑块） ===== */
 .pdf-tools {
   position: fixed;
   top: 12px;
   left: 12px;
   z-index: 60;
-  display: flex;
+  zoom: var(--pdf-ui-zoom-cap, 1);
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(244, 244, 246, 0.72);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  transition:
+    box-shadow 200ms ease,
+    border-color 200ms ease,
+    background 200ms ease;
+}
+.pdf-tools:hover {
+  background: rgba(244, 244, 246, 0.82);
+  border-color: rgba(0, 0, 0, 0.12);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.09);
 }
 .btn.settings-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   padding: 3px;
+  border-radius: 999px;
   background: transparent;
-  color: #a67127;
+  color: #3f3f46;
+  transition:
+    background 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+.btn.settings-toggle:hover {
+  background: rgba(255, 255, 255, 0.72);
+  color: #18181b;
+  filter: none;
+}
+.btn.settings-toggle:active {
+  transform: scale(0.92);
+}
+.btn.settings-toggle[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.94);
+  color: #18181b;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
 }
 .pdf-tool-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
+  overflow: hidden;
+  max-width: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    max-width 250ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
 }
-.pdf-tool-actions[hidden],
-body.pdf-debug-open .pdf-tools {
-  display: none;
+.pdf-tool-actions[hidden] {
+  display: flex;
+  max-width: 0;
+  opacity: 0;
+  pointer-events: none;
 }
-/* 可视化编辑器对「高级选项」按钮的调整。
-   必须用 .btn.adv-toggle(0,2,0) 提高特异性：.btn(0,1,0) 在本文件里定义更靠后，
-   同特异性下会覆盖 .adv-toggle 的 color/background，导致改色看似写了却不生效。 */
-.btn.adv-toggle {
-  border-radius: 6px;
-  padding: 6px 12px;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 12px;
-  letter-spacing: normal;
-  width: 74px;
-  color: #ffffff;
-  background: #a67127;
+.pdf-tool-actions.open {
+  max-width: 280px;
+  opacity: 1;
+  pointer-events: auto;
 }
-
-/* 同 .btn.adv-toggle 的特异性处理：压过后文 .btn 的默认配色 */
+/* 胶囊内分段按钮（高特异性压过后文 .btn 默认样式） */
+.btn.source-toggle,
+.btn.adv-toggle,
 .btn.refresh-toggle {
-  border-radius: 6px;
-  padding: 6px 12px;
+  border-radius: 999px;
+  padding: 5px 10px;
   font-size: 12px;
   font-weight: 500;
-  line-height: 12px;
+  line-height: 1;
   letter-spacing: normal;
-  color: #ffffff;
-  background: #a67127;
+  white-space: nowrap;
+  color: #52525b;
+  background: transparent;
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease,
+    transform 140ms ease;
+}
+.btn.source-toggle:hover,
+.btn.adv-toggle:hover,
+.btn.refresh-toggle:hover {
+  background: rgba(255, 255, 255, 0.68);
+  color: #18181b;
+  filter: none;
+}
+.btn.source-toggle:active,
+.btn.adv-toggle:active,
+.btn.refresh-toggle:active {
+  transform: scale(0.95);
+}
+.btn.source-toggle.active,
+.btn.adv-toggle.active {
+  background: rgba(255, 255, 255, 0.95);
+  color: #18181b;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.09);
+}
+/* P2 半透明白磨砂微胶囊页码（x / x）：展开操作条时自然向右让位 */
+.pdf-page-indicator {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  margin-right: 1px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  user-select: none;
+  color: #71717a;
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px solid rgba(0, 0, 0, 0.07);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+.pdf-page-indicator[hidden] {
+  display: none;
+}
+.pdf-page-cur {
+  font-weight: 600;
+  color: #18181b;
+}
+.pdf-page-sep {
+  opacity: 0.45;
+  margin: 0 2px;
 }
 
-/* ===== 调试面板：浮层（默认隐藏，加 .open 才浮出） ===== */
+/* ===== 调试面板：半透明磨砂玻璃，从顶部胶囊正下方垂落展开 ===== */
 .debug-panel {
-  display: none;
-  position: fixed;
-  top: 12px;
-  left: 12px;
-  z-index: 50;
-  max-width: min(92vw, 760px);
-  padding: 10px 14px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.18);
-}
-.debug-panel.open {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  position: fixed;
+  top: 52px;
+  left: 12px;
+  z-index: 50;
+  zoom: var(--pdf-ui-zoom-cap, 1);
+  max-width: min(calc(92vw / var(--pdf-ui-zoom-cap, 1)), 760px);
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  color: var(--text);
+  font-size: 12px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.1);
+  transform-origin: top left;
+  opacity: 0;
+  transform: translateY(-8px) scaleY(0.94);
+  pointer-events: none;
+  transition:
+    opacity 180ms ease,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.debug-panel.open {
+  opacity: 1;
+  transform: translateY(0) scaleY(1);
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdf-tools,
+  .btn.settings-toggle,
+  .pdf-tool-actions,
+  .btn.adv-toggle,
+  .btn.refresh-toggle,
+  .debug-panel {
+    transition: none;
+  }
 }
 
 /* 三行容器 */
@@ -306,6 +432,20 @@ body.pdf-debug-open .pdf-tools {
   content: "";
   display: table;
   margin-bottom: calc(var(--half-lead, 0.15em) * -1);
+}
+.trans-cluster--serif {
+  font-family:
+    "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "STSong", "SimSun", Georgia,
+    "Times New Roman", serif;
+}
+.trans-cluster--sans {
+  font-family:
+    "PingFang SC",
+    "Hiragino Sans GB",
+    "Microsoft YaHei",
+    system-ui,
+    -apple-system,
+    sans-serif;
 }
 
 /* ---------- 空白页（无 url 参数）："打开 PDF" ---------- */

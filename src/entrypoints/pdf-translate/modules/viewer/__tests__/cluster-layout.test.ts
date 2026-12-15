@@ -256,3 +256,48 @@ describe("solveClusterLayout：多行去首尾半行距回归保护", () => {
     expect(r.overflow).toBe(false)
   })
 })
+
+describe("solveClusterLayout：强绑定行高校验与单行天花板保护", () => {
+  it("传入绑定 lineHeight 导致 1.3 装得下但 1.4 装不下时，阶段 1 按 1.4 降档且锁住 1.4", () => {
+    // 2 行 10px 字：lineHeight=1.3 -> 10+13=23 <= 23.5；lineHeight=1.4 -> 10+14=24 > 23.5
+    // 降到 0.95 -> fs=9.5, 9.5+9.5*1.4=22.8 <= 23.5
+    const r = solveClusterLayout({
+      width: 100,
+      baseFontSize: 10,
+      minHeight: 23.5,
+      availHeight: 23.5,
+      lineHeight: 1.4,
+      singleLine: false,
+      text: "中".repeat(15),
+    })
+    expect(r.scale).toBe(0.95)
+    expect(r.lineHeight).toBe(1.4)
+    expect(r.overflow).toBe(false)
+  })
+
+  it("singleLine=true 但 baseFontSize > availHeight 时降档至 ≤ availHeight，仍超则 overflow=true", () => {
+    const fit = solveClusterLayout({
+      width: 200,
+      baseFontSize: 12,
+      minHeight: 10,
+      availHeight: 10,
+      singleLine: true,
+      text: "短标题",
+    })
+    expect(fit.scale).toBe(0.8) // 12*0.85=10.2>10, 12*0.8=9.6<=10
+    expect(fit.lineHeight).toBe(SINGLE_LINE_HEIGHT)
+    expect(fit.overflow).toBe(false)
+
+    const over = solveClusterLayout({
+      width: 200,
+      baseFontSize: 12,
+      minHeight: 10,
+      availHeight: 10,
+      scales: [1],
+      singleLine: true,
+      text: "短标题",
+    })
+    expect(over.overflow).toBe(true)
+    expect(over.height).toBeCloseTo(10)
+  })
+})

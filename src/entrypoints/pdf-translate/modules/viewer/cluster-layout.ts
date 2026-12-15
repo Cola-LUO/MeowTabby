@@ -12,10 +12,9 @@
 
 import { fitLineHeight } from "./fit-line-height"
 import { SCALE_STEPS } from "./fit-text"
-import { LINE_HEIGHT, contentSize } from "./text-metrics"
+import { LINE_HEIGHT, SINGLE_LINE_HEIGHT, contentSize } from "./text-metrics"
 
-/** 严格单行盒（原文仅 1 行，原位盒高不含行间距）使用的紧凑行高系数：0.9H × 1.1 = 0.99H ≤ 1.0H */
-export const SINGLE_LINE_HEIGHT = 1.1
+export { SINGLE_LINE_HEIGHT } from "./text-metrics"
 
 export interface ClusterLayoutInput {
   text: string
@@ -50,7 +49,9 @@ export interface ClusterLayoutResult {
 
 export function solveClusterLayout(input: ClusterLayoutInput): ClusterLayoutResult {
   const { text, width, minHeight, availHeight, baseFontSize } = input
-  const lh0 = input.baseLineHeight ?? LINE_HEIGHT
+  const boundLh = input.singleLine
+    ? Math.min(input.lineHeight ?? SINGLE_LINE_HEIGHT, SINGLE_LINE_HEIGHT)
+    : (input.lineHeight ?? input.baseLineHeight ?? LINE_HEIGHT)
   const scales = input.scales ?? SCALE_STEPS
   // 可用高不得小于原位高：否则盒连自己的原段都盖不住（障碍表异常时的保守兜底）
   const avail = Math.max(availHeight, minHeight)
@@ -61,13 +62,13 @@ export function solveClusterLayout(input: ClusterLayoutInput): ClusterLayoutResu
     0,
     scales.findIndex((s) => s <= (input.startScale ?? 1)),
   )
-  let size = contentSize(text, width, fsAt(scales[idx]!), lh0)
+  let size = contentSize(text, width, fsAt(scales[idx]!), boundLh)
   while (
     idx < scales.length - 1 &&
-    (input.singleLine ? size.lines > 1 && size.height > avail : size.height > avail)
+    (size.height > avail || (Boolean(input.singleLine) && fsAt(scales[idx]!) > avail))
   ) {
     idx++
-    size = contentSize(text, width, fsAt(scales[idx]!), lh0)
+    size = contentSize(text, width, fsAt(scales[idx]!), boundLh)
   }
   const scale = scales[idx]!
   const fontSize = fsAt(scale)
@@ -75,13 +76,13 @@ export function solveClusterLayout(input: ClusterLayoutInput): ClusterLayoutResu
   // 严格单行且译文也是单行：采用紧凑单行行高，避免多行行距模型虚高撑破原位盒
   const singleLineFit = Boolean(input.singleLine) && size.lines === 1
   if (singleLineFit) {
-    const lh = Math.min(input.lineHeight ?? SINGLE_LINE_HEIGHT, SINGLE_LINE_HEIGHT)
+    const lh = boundLh
     const measured = contentSize(text, width, fontSize, lh)
     return {
       scale,
       lineHeight: lh,
       height: Math.min(avail, Math.max(minHeight, fontSize)),
-      overflow: false,
+      overflow: fontSize > avail,
       contentHeight: measured.height,
     }
   }
@@ -96,10 +97,10 @@ export function solveClusterLayout(input: ClusterLayoutInput): ClusterLayoutResu
             contentHeight: size.height,
             targetHeight: minHeight,
             lineCount: size.lines,
-            baseLineHeight: lh0,
+            baseLineHeight: boundLh,
             measure: (lh) => contentSize(text, width, fontSize, lh).height,
           })
-        : { lineHeight: lh0, increase: 0 }
+        : { lineHeight: boundLh, increase: 0 }
 
   // 阶段 3：盒高与溢出。overflow 时盒高锁在可用高（绝不越界），超出框的内容由 CSS 裁切
   const measured = contentSize(text, width, fontSize, fit.lineHeight)

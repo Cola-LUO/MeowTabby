@@ -1,6 +1,6 @@
 import type { PDFPageProxy } from "pdfjs-dist"
 import { describe, expect, it } from "vitest"
-import { getTextItems, isBoldFont, normalizeItems } from "../text-items"
+import { classifyFontFamily, getTextItems, isBoldFont, normalizeItems } from "../text-items"
 
 describe("normalizeItems", () => {
   it("从 pdf.js 原始 item 提取坐标/字体，y 修正为字形盒顶（基线 + 0.8·字高，y-up）", () => {
@@ -64,6 +64,57 @@ describe("normalizeItems", () => {
     })
     expect(items[0]?.bold).toBe(true)
     expect("bold" in items[1]!).toBe(false)
+  })
+
+  it("normalizeItems 对无元数据未知字体不写入 fontFamily 键，有明确信号才写入", () => {
+    const raw = [
+      {
+        str: "Unknown",
+        transform: [10, 0, 0, 10, 50, 700],
+        width: 40,
+        height: 10,
+        fontName: "f_u",
+      },
+      { str: "Serif", transform: [10, 0, 0, 10, 50, 680], width: 30, height: 10, fontName: "f_s" },
+    ]
+    const items = normalizeItems(
+      raw,
+      { f_u: { fontFamily: "sans-serif" }, f_s: { fontFamily: "sans-serif" } },
+      [0, 0],
+      { f_s: { name: "ABCDEF+CMR10" } },
+    )
+    expect("fontFamily" in items[0]!).toBe(false)
+    expect(items[1]?.fontFamily).toBe("serif")
+  })
+})
+
+describe("classifyFontFamily", () => {
+  it("即使 pdf.js 回退成 sans-serif，也按真实字体名识别 LaTeX/学术衬线体", () => {
+    expect(classifyFontFamily("g_d0_f1", { name: "ABCDEF+CMR10", fontFamily: "sans-serif" })).toBe(
+      "serif",
+    )
+    expect(
+      classifyFontFamily("g_d0_f2", { name: "NimbusRomNo9L-Regu", fontFamily: "sans-serif" }),
+    ).toBe("serif")
+    expect(classifyFontFamily("g_d0_f3", { name: "AdvOT3b30f6db", fontFamily: "sans-serif" })).toBe(
+      "serif",
+    )
+    expect(
+      classifyFontFamily("g_d0_f4", { name: "LMRoman10-Regular", fontFamily: "sans-serif" }),
+    ).toBe("serif")
+  })
+
+  it("识别常见无衬线体（优先于衬线正则与 fallback）", () => {
+    expect(classifyFontFamily("g_d0_f1", { name: "ArialMT" })).toBe("sans")
+    expect(classifyFontFamily("g_d0_f2", { name: "Helvetica-Bold" })).toBe("sans")
+    expect(classifyFontFamily("g_d0_f3", { name: "CMSS10" })).toBe("sans")
+    expect(classifyFontFamily("g_d0_f4", { name: "SourceHanSansCN-Regular" })).toBe("sans")
+  })
+
+  it("PDF 元数据明确为 serif 时识别为 serif，未知字体名且 sans-serif 回退则返回 undefined", () => {
+    expect(classifyFontFamily("g_d0_f1", { fontFamily: "serif" })).toBe("serif")
+    expect(classifyFontFamily("g_d0_f2", { fontFamily: "sans-serif" })).toBeUndefined()
+    expect(classifyFontFamily("g_d0_f3")).toBeUndefined()
   })
 })
 

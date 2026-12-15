@@ -32,6 +32,8 @@ export interface ClusterLayoutTarget {
   baseFontSize: number
   lineHeight?: number
   singleLine?: boolean
+  pageIndex?: number
+  bodyUniform?: boolean
 }
 
 export interface Unit {
@@ -55,7 +57,7 @@ function clusterOf(view: BlockView, paraIdx: number): BlockCluster | null {
   return view.clusters.find((c) => c.idx.includes(paraIdx)) ?? null
 }
 
-function targetOf(cluster: BlockCluster): ClusterLayoutTarget {
+function targetOf(cluster: BlockCluster, pageIndex?: number): ClusterLayoutTarget {
   return {
     box: cluster.box,
     minHeight: cluster.geo.h,
@@ -64,6 +66,8 @@ function targetOf(cluster: BlockCluster): ClusterLayoutTarget {
     baseFontSize: cluster.fontSize,
     lineHeight: cluster.lineHeight,
     singleLine: cluster.singleLine,
+    pageIndex,
+    bodyUniform: cluster.bodyUniform,
   }
 }
 
@@ -111,7 +115,7 @@ export function buildTranslationUnits(
       request: requestTextForUnit(plan),
       kind: "group",
       // 后盒不吃下吃空间（它在阅读序末尾，往下吃就是压住后面的下文）
-      layoutTargets: targets.map((_, k) => targetOf(clusters[k]!)),
+      layoutTargets: targets.map((tg, k) => targetOf(clusters[k]!, tg.pageIndex)),
       fill: (t) => {
         lastRaw = t
         const { pieces, scale } = splitByCapacity(t, partBoxes)
@@ -155,7 +159,7 @@ export function buildTranslationUnits(
     units.push({
       request: requestTextForUnit(plan),
       kind: plan.kind,
-      layoutTargets: clusters.map((c) => targetOf(c)),
+      layoutTargets: clusters.map((c) => targetOf(c, first.pageIndex)),
       fill: (translated) => {
         if (plan.kind === "title") {
           const box = clusters[0]!.box

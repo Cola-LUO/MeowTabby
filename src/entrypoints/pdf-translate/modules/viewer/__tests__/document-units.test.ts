@@ -153,13 +153,13 @@ describe("保留合并组原有字符容量分配", () => {
     const { group, boxes } = narrowGroup()
     group.fill("甲译一句。乙译二句。丙译三句。")
     expect(boxes.map((box) => box.textContent)).toEqual(["甲译一句。乙译二", "句。丙译三句。"])
-    expect(boxes[0]!.style.fontSize).toBe(`${9 * 0.81}px`)
+    expect(boxes[0]!.style.fontSize).toBe(`${9 * 0.8}px`)
   })
   it("合并组所有文字框沿用原位容量（availHeight = 原位高）", () => {
     const { group, boxes } = narrowGroup()
     group.fill("甲译一句。乙译二句。丙译三句。")
     expect(boxes.map((box) => box.textContent)).toEqual(["甲译一句。乙译二", "句。丙译三句。"])
-    expect(boxes[0]!.style.fontSize).toBe(`${9 * 0.81}px`)
+    expect(boxes[0]!.style.fontSize).toBe(`${9 * 0.8}px`)
     expect(group.layoutTargets.map((t) => t.availHeight)).toEqual([10, 10])
   })
   it("实测后重排替换原文字，保持全部译文", () => {

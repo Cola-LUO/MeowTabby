@@ -24,8 +24,8 @@ const part = (width: number, availHeight: number, fontSize = 10): PartBox => ({
 const TEXT = "第一句内容。第二句内容。第三句内容。" // 18 字
 
 describe("SCALE_STEPS：缩字号档位", () => {
-  it("等比档位，下限约 0.6", () => {
-    expect(SCALE_STEPS).toEqual([1, 0.9, 0.81, 0.73, 0.66])
+  it("5% 细档位，下限覆盖原文字号 ~0.58×", () => {
+    expect(SCALE_STEPS).toEqual([1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55])
   })
 })
 

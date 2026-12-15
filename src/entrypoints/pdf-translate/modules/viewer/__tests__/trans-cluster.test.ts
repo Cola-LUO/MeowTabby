@@ -6,6 +6,7 @@ import type { Region } from "@/modules/pdf-core/layout/model-runner"
  *  本文件锁住：① 分散段落必须分簇；② 每簇盒的位置/高度 = 该簇自己的原位/原高。 */
 /** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest"
+import { pageTypography } from "../page-typography"
 import { createPageHost } from "../pagehost"
 import {
   CLUSTER_GAP,
@@ -706,5 +707,57 @@ describe("renderBlocks / computeBottomPad：白底下探碰盒即停", () => {
     expect(
       computeBottomPad({ x: 54, y: 700, w: 240, h: 10 }, [{ x: 200, y: 689.2, w: 60, h: 10 }]),
     ).toBeCloseTo(0.8, 5)
+  })
+})
+
+describe("renderBlocks：接入 pageTypography（字体分流 / 强绑定行高 / 多行统一标记）", () => {
+  it("标题挂 .trans-cluster--sans、正文挂 .trans-cluster--serif，单行按包络框封顶且不标 bodyUniform", () => {
+    const titleSingle = para(54, 720, 120, 16, "Heading", 16)
+    const bodyMulti: Paragraph = {
+      ...para(54, 650, 240, 28, "Body multi line paragraph exceeding chars", 10),
+      lineCount: 2,
+    }
+    const bodySingle = para(54, 620, 100, 10, "Short single line body.", 10)
+    const blocks = [
+      translateBlock([titleSingle], "title"),
+      translateBlock([bodyMulti], "plain text"),
+      translateBlock([bodySingle], "plain text"),
+    ]
+    const typography = pageTypography(blocks, {
+      targetLang: "cmn",
+      fonts: { body: "serif", title: "sans" },
+    })
+    const views = renderBlocks(
+      host(),
+      blocks,
+      () => {},
+      undefined,
+      undefined,
+      undefined,
+      typography,
+    )
+
+    const titleCluster = views[0]!.clusters[0]!
+    expect(titleCluster.box.className).toBe("trans-cluster trans-cluster--sans")
+    expect(titleCluster.singleLine).toBe(true)
+    expect(titleCluster.bodyUniform).toBe(false)
+    expect(titleCluster.fontSize).toBeCloseTo(16 * 0.95)
+    expect(titleCluster.lineHeight).toBe(1.1)
+    expect(titleCluster.box.style.lineHeight).toBe("1.1")
+
+    const bodyMultiCluster = views[1]!.clusters[0]!
+    expect(bodyMultiCluster.box.className).toBe("trans-cluster trans-cluster--serif")
+    expect(bodyMultiCluster.singleLine).toBe(false)
+    expect(bodyMultiCluster.bodyUniform).toBe(true)
+    expect(bodyMultiCluster.fontSize).toBeCloseTo(10 * 1.05)
+    expect(bodyMultiCluster.lineHeight).toBe(1.4)
+    expect(bodyMultiCluster.box.style.lineHeight).toBe("1.4")
+
+    const bodySingleCluster = views[2]!.clusters[0]!
+    expect(bodySingleCluster.box.className).toBe("trans-cluster trans-cluster--serif")
+    expect(bodySingleCluster.singleLine).toBe(true)
+    expect(bodySingleCluster.bodyUniform).toBe(false)
+    expect(bodySingleCluster.fontSize).toBeCloseTo(10 * 0.95)
+    expect(bodySingleCluster.lineHeight).toBe(1.1)
   })
 })
