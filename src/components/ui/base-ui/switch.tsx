@@ -209,7 +209,7 @@ function Switch({
       data-slot="switch"
       data-size={size}
       className={cn(
-        "peer group/switch relative inline-flex shrink-0 cursor-pointer touch-none items-center rounded-full border border-transparent shadow-xs transition-colors duration-100 outline-none select-none after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:border-accent-blue focus-visible:ring-[3px] focus-visible:ring-accent-blue/50 aria-invalid:border-destructive aria-invalid:ring-[3px] aria-invalid:ring-destructive/20 dark:focus-visible:ring-accent-blue/60 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 data-checked:bg-accent-blue data-checked:hover:not-data-disabled:bg-accent-blue-hover data-unchecked:bg-input dark:data-unchecked:bg-input/80 data-disabled:cursor-not-allowed data-disabled:opacity-50",
+        "peer group/switch relative inline-flex shrink-0 cursor-pointer touch-none items-center rounded-full border border-transparent transition-[background-color,box-shadow,border-color] duration-200 outline-none select-none after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:border-[#FFA01A] focus-visible:ring-[3px] focus-visible:ring-[#FFA01A]/30 aria-invalid:border-destructive aria-invalid:ring-[3px] aria-invalid:ring-destructive/20 dark:focus-visible:border-[#FFC44D] dark:focus-visible:ring-[#FFC44D]/35 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 data-checked:bg-transparent data-checked:bg-[linear-gradient(135deg,#FFC44D_0%,#FFA01A_100%)] data-checked:shadow-[inset_0_0_0_1px_rgba(176,112,7,0.10),inset_0_1px_1px_rgba(255,255,255,0.22),0_2px_7px_rgba(255,160,26,0.20)] data-checked:hover:not-data-disabled:bg-[linear-gradient(135deg,#F7BA40_0%,#F2940F_100%)] dark:data-checked:shadow-[inset_0_0_0_1px_rgba(176,112,7,0.16),inset_0_1px_1px_rgba(255,255,255,0.22),0_2px_8px_rgba(255,160,26,0.24)] data-unchecked:bg-[#ded8d1] data-unchecked:shadow-[inset_0_0_0_1px_rgba(69,56,47,0.08),inset_0_1px_2px_rgba(69,56,47,0.10)] data-unchecked:hover:not-data-disabled:bg-[#d5cec6] dark:data-unchecked:bg-[#514a44] dark:data-unchecked:shadow-[inset_0_0_0_1px_rgba(0,0,0,0.22),inset_0_1px_2px_rgba(0,0,0,0.24)] dark:data-unchecked:hover:not-data-disabled:bg-[#5d554e] data-disabled:cursor-not-allowed data-disabled:opacity-50",
         className,
       )}
       checked={checked}
@@ -249,7 +249,7 @@ function Switch({
           return (
             <motion.span
               {...rest}
-              className="pointer-events-none absolute top-0 left-0 block rounded-full bg-white"
+              className="pointer-events-none absolute top-0 left-0 block rounded-full bg-[#fffefa] shadow-[0_1px_2px_rgba(73,47,32,0.22),0_2px_5px_rgba(73,47,32,0.12)]"
               initial={false}
               style={{ ...baseStyle, x }}
               animate={{ y: thumbY, width: thumbWidth, height: thumbHeight }}

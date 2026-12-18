@@ -1,8 +1,11 @@
-# MeowTabby（翻译喵）
-
 <div align="center">
-  <a href="./README.md"><img alt="English" src="https://img.shields.io/badge/English-gray?style=flat-square"></a>
-  <a href="./README.zh-CN.md"><img alt="简体中文" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-gray?style=flat-square"></a>
+  <img src="./src/assets/icons/Gemini_Generated_Image_01ab131f.png" width="128" alt="MeowTabby" />
+  <h1>MeowTabby（翻译喵）</h1>
+  <p><em>让天下，没有难啃的PDF</em></p>
+  <p>
+    <a href="./README.md"><img alt="English" src="https://img.shields.io/badge/English-gray?style=flat-square"></a>
+    <a href="./README.zh-CN.md"><img alt="简体中文" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-gray?style=flat-square"></a>
+  </p>
 </div>
 
 MeowTabby 是一款开源浏览器翻译扩展。阅读网页、视频字幕和 PDF 时，都可以直接查看译文；还可以在翻译中心并排比较不同服务的结果。

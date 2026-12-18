@@ -21,11 +21,15 @@ import { loadPdf, type PDFDocumentProxy } from "@/modules/pdf-core/pdf/loader"
 import { renderPageToCanvas, RENDER_SCALE } from "@/modules/pdf-core/pdf/render"
 import { getTextItems, type PdfTextItem } from "@/modules/pdf-core/pdf/text-items"
 import { analyzePage, type PageAnalysis } from "@/modules/pdf-core/pipeline"
+import { ANALYTICS_FEATURE, ANALYTICS_SURFACE, type AnalyticsOutcome } from "@/types/analytics"
+import { createFeatureUsageContext, trackFeatureUsed } from "@/utils/analytics"
+import { classifyResolvedProvider, UNKNOWN_FEATURE_PROVIDER } from "@/utils/analytics-provider"
 import { getLocalConfig } from "@/utils/config/storage"
 import { PDF_TRANSLATE_SLOT_PARAM } from "@/utils/constants/pdf-translate"
 import { i18n, initI18n } from "@/utils/i18n"
 import { sendMessage } from "@/utils/message"
 import { takePdfSlot } from "@/utils/pdf-slot"
+import { resolveProviderRefForCapability } from "@/utils/providers/provider-registry"
 import { recordTranslationUse } from "@/utils/usage-statistics"
 import {
   buildPrintRoot,
@@ -735,6 +739,30 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
   }
 
   let recordedDocumentTranslation = false
+  async function reportPdfFeatureUsage(
+    startedAt: number,
+    outcome: AnalyticsOutcome,
+  ): Promise<void> {
+    const config = await getLocalConfig().catch(() => null)
+    const providerAnalytics = config
+      ? classifyResolvedProvider(
+          resolveProviderRefForCapability(
+            "pdfTranslation",
+            config.providersConfig,
+            config.pdfTranslation.providerId,
+          ),
+        )
+      : UNKNOWN_FEATURE_PROVIDER
+    await trackFeatureUsed({
+      ...createFeatureUsageContext(
+        ANALYTICS_FEATURE.PDF_TRANSLATION,
+        ANALYTICS_SURFACE.PDF_VIEWER,
+        startedAt,
+      ),
+      ...providerAnalytics,
+      outcome,
+    })
+  }
   function dispatchReady(update: FlowUpdate): void {
     translationPlans.apply(update)
     paragraphHover.setGroups(update.groups)
@@ -750,8 +778,10 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
     const jobs = translationJobs
     for (const batch of batches) {
       const units = buildTranslationUnits(batch, pageViews)
+      let docTrackStartedAt: number | null = null
       if (!recordedDocumentTranslation && units.length > 0) {
         recordedDocumentTranslation = true
+        docTrackStartedAt = Date.now()
         void recordTranslationUse()
       }
       const direct = new Set(
@@ -759,14 +789,20 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
           plan.parts.length === 1 && plan.parts[0]?.paragraph === abstractHeading ? [index] : [],
         ),
       )
-      const job = fillTranslations(units, version, scheduler, direct, batch).then(() => {
-        if (version !== analysisVersion) return
-        for (const page of states)
-          if (page.analysis) {
-            applyTextZOrder(pageViews.get(page.index) ?? [])
-            collectClusterMetrics(page)
-          }
-      })
+      const job = fillTranslations(units, version, scheduler, direct, batch)
+        .then(() => {
+          if (docTrackStartedAt !== null) void reportPdfFeatureUsage(docTrackStartedAt, "success")
+          if (version !== analysisVersion) return
+          for (const page of states)
+            if (page.analysis) {
+              applyTextZOrder(pageViews.get(page.index) ?? [])
+              collectClusterMetrics(page)
+            }
+        })
+        .catch((error) => {
+          if (docTrackStartedAt !== null) void reportPdfFeatureUsage(docTrackStartedAt, "failure")
+          throw error
+        })
       trackTranslationJob(jobs, job)
     }
   }
@@ -779,6 +815,7 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
     if (refreshingPlans.has(plan)) return
     const [unit] = buildTranslationUnits([plan], pageViews)
     if (!unit) return
+    const startedAt = Date.now()
     void recordTranslationUse()
     const version = analysisVersion
     const isCurrent = () => version === analysisVersion && translationPlans.isCurrent(plan)
@@ -789,6 +826,7 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
       .then((text) => {
         if (!isCurrent() || text === undefined) return
         if (!text.trim()) throw new Error("译文为空")
+        void reportPdfFeatureUsage(startedAt, "success")
         renderTranslations([{ unit, text }])
         for (const pageIndex of new Set(plan.parts.map((part) => part.pageIndex))) {
           applyTextZOrder(pageViews.get(pageIndex) ?? [])
@@ -797,6 +835,7 @@ async function start(app: HTMLElement, pdfUrl: string, to: string): Promise<void
       })
       .catch((error: unknown) => {
         if (!isCurrent()) return
+        void reportPdfFeatureUsage(startedAt, "failure")
         console.warn("段落重译失败", error)
         showExportToast("重新翻译失败，请重试")
         setTimeout(hideExportToast, 3000)

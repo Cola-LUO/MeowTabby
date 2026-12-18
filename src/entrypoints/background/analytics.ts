@@ -113,7 +113,7 @@ function createDefaultRuntime(): BackgroundAnalyticsRuntime {
           setItem: setStorageItem,
         })
       : undefined,
-    fetchFn: fetch,
+    fetchFn: (...args) => fetch(...args),
     getCurrentDate: () => new Date(),
     getStorageItem,
     getTargetLanguage: async () => {
