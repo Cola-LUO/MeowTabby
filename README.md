@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./src/assets/icons/Gemini_Generated_Image_01ab131f.png" width="128" alt="MeowTabby" />
+  <img src="./assets/meowtabby-readme.png" width="128" alt="MeowTabby" />
   <h1>MeowTabby</h1>
   <p><em>Making every tough PDF easy to read</em></p>
   <p>

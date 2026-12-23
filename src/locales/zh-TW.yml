@@ -415,6 +415,10 @@ options:
       beta:
         title: Beta 體驗
         description: 開啟可能還不穩定的實驗性功能
+      featureAnalytics:
+        title: 幫助改進使用者體驗
+        tooltip: 開啟後，翻譯喵會傳送匿名的產品使用訊號，用於發現 bug、驗證功能是否穩定、最佳化效能與互動細節，並協助決定接下來優先投入的方向。
+        description: 透過協助我們定位 bug、最佳化介面配置等改善翻譯喵
       analytics:
         title: 傳送使用統計
         description: 向翻譯喵傳送安裝、解除安裝和翻譯使用統計

@@ -421,6 +421,10 @@ options:
       beta:
         title: Beta 体验
         description: 开启可能还不稳定的实验性功能
+      featureAnalytics:
+        title: 帮助改进用户体验
+        tooltip: 开启后，MeowTabby 会发送匿名的产品使用信号，用于发现 bug、验证功能是否稳定、优化性能与交互细节，并帮助我们决定接下来优先投入的方向。
+        description: 通过帮助我们定位 bug、优化界面布局等改善 MeowTabby
       analytics:
         title: 发送使用统计
         description: 向翻译喵发送安装、卸载和翻译使用统计

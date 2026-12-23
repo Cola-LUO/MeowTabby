@@ -1,5 +1,5 @@
 import { useAtom, useAtomValue } from "jotai"
-import { useId } from "react"
+import { useEffect, useId, useRef } from "react"
 import { Button } from "@/components/ui/base-ui/button"
 import {
   usageStatisticsAvailableAtom,
@@ -12,10 +12,29 @@ export function UsageStatisticsPrompt() {
   const [consent, setConsent] = useAtom(usageStatisticsConsentAtom)
   const available = useAtomValue(usageStatisticsAvailableAtom)
   const busy = useAtomValue(usageStatisticsBusyAtom)
+  const dialogRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const noticeId = useId()
+  const open = available && consent === null
 
-  if (!available || consent !== null) return null
+  useEffect(() => {
+    if (!open || busy) return undefined
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.button > 0) return
+      const dialog = dialogRef.current
+      if (!dialog) return
+      if (event.target instanceof Node && dialog.contains(event.target)) return
+      void setConsent(true)
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown, true)
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown, true)
+    }
+  }, [busy, open, setConsent])
+
+  if (!open) return null
 
   const [notice, emphasizedNotice] = i18n
     .t("options.preference.userExperience.analytics.notice")
@@ -23,6 +42,7 @@ export function UsageStatisticsPrompt() {
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-labelledby={titleId}
       aria-describedby={noticeId}

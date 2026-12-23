@@ -414,6 +414,10 @@ options:
       beta:
         title: Trải nghiệm Beta
         description: Bật các tính năng thử nghiệm có thể chưa ổn định
+      featureAnalytics:
+        title: Giúp cải thiện trải nghiệm người dùng
+        tooltip: Khi bật, MeowTabby sẽ gửi các tín hiệu sử dụng ẩn danh để phát hiện lỗi, xác minh tính ổn định của tính năng, tối ưu hiệu năng và độ tinh chỉnh UX, đồng thời giúp chúng tôi ưu tiên những gì cần xây tiếp theo.
+        description: Cải thiện MeowTabby bằng cách giúp chúng tôi tìm lỗi, tinh chỉnh giao diện và hơn thế nữa
       analytics:
         title: Chia sẻ số liệu sử dụng
         description: Gửi số liệu cài đặt, gỡ cài đặt và sử dụng bản dịch cho MeowTabby

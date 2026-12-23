@@ -110,7 +110,7 @@ export default defineConfig({
       "LICENSE",
       "PRIVACY.md",
     ],
-    excludeSources: ["**/.env*", "**/*.onnx"],
+    excludeSources: ["**/.env*", "**/*.onnx", "src/assets/icons/TabbyMeow_logo原始版本制作/**"],
   },
   hooks: {
     "build:publicAssets": (_wxt, files) => {

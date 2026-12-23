@@ -94,6 +94,13 @@ export const SEARCH_ITEMS: SearchItem[] = [
     pageKey: "options.preference.title",
   },
   {
+    sectionId: "feature-analytics",
+    route: "/preference",
+    titleKey: "options.preference.userExperience.featureAnalytics.title",
+    descriptionKey: "options.preference.userExperience.featureAnalytics.description",
+    pageKey: "options.preference.title",
+  },
+  {
     sectionId: "analytics",
     route: "/preference",
     titleKey: "options.preference.userExperience.analytics.title",

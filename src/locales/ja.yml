@@ -414,6 +414,10 @@ options:
       beta:
         title: Beta 体験
         description: まだ不安定な可能性がある実験的機能を有効にします
+      featureAnalytics:
+        title: ユーザー体験の改善に協力する
+        tooltip: 有効にすると、MeowTabby は匿名の利用シグナルを送信し、不具合の発見、機能の安定性確認、性能や UX の改善、今後優先すべき機能の判断に役立てます。
+        description: バグの特定や UI レイアウトの改善などを通じて MeowTabby をより良くします
       analytics:
         title: 利用統計を送信
         description: インストール、アンインストール、翻訳の利用統計を MeowTabby に送信します

@@ -421,6 +421,10 @@ options:
       beta:
         title: Beta experience
         description: Turn on experimental features that may still be unstable
+      featureAnalytics:
+        title: Help improve user experience
+        tooltip: When enabled, MeowTabby sends anonymous product usage signals so we can catch bugs, verify feature reliability, improve performance and UX polish, and prioritize future work.
+        description: Improve MeowTabby by helping us locate bugs, refine layouts, and more
       analytics:
         title: Share usage statistics
         description: Send install, uninstall, and translation usage statistics to MeowTabby

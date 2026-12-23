@@ -415,6 +415,10 @@ options:
       beta:
         title: Experiencia beta
         description: Activa funciones experimentales que todavía pueden ser inestables
+      featureAnalytics:
+        title: Ayuda a mejorar la experiencia de usuario
+        tooltip: Cuando está activado, MeowTabby envía señales anónimas de uso del producto para que podamos detectar errores, verificar la fiabilidad de las funciones, mejorar el rendimiento y el acabado de la UX, y priorizar trabajos futuros.
+        description: Mejora MeowTabby ayudándonos a localizar errores, pulir la interfaz y más
       analytics:
         title: Compartir estadísticas de uso
         description: Envía a MeowTabby estadísticas de instalación, desinstalación y uso de la traducción

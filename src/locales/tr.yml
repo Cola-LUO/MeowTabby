@@ -414,6 +414,10 @@ options:
       beta:
         title: Beta deneyimi
         description: Henüz kararsız olabilecek deneysel özellikleri açın
+      featureAnalytics:
+        title: Kullanıcı deneyimini geliştirmemize yardımcı ol
+        tooltip: Açık olduğunda MeowTabby, hataları yakalamak, özelliklerin güvenilir çalıştığını doğrulamak, performansı ve UX ayrıntılarını iyileştirmek ve sıradaki önceliklerimizi belirlemek için anonim kullanım sinyalleri gönderir.
+        description: Hataları bulmamıza, arayüzü iyileştirmemize ve daha fazlasına yardım ederek MeowTabby'u geliştirin
       analytics:
         title: Kullanım istatistiklerini paylaş
         description: Kurulum, kaldırma ve çeviri kullanım istatistiklerini MeowTabby’ye gönderir
