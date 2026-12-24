@@ -35,5 +35,5 @@ Remote code
 JavaScript and WebAssembly executables are packaged with the extension. The remotely downloaded PDF layout model is an ONNX data file. It is cached for layout inference.
 
 Data usage working notes
-待按后台实际选项填写：邮箱、账号认证信息、托管 AI 用量和扣费记录，以及用户主动翻译的网页、选中文本、PDF 或字幕内容。使用自备 API Key 时，请求发送到用户选择的服务商。使用内置 AI 时，请求经过自有后端并转发给模型服务商。当前无 Google Drive 同步，PostHog 未配置、统计关闭。
+待按后台实际选项填写：邮箱、账号认证信息、托管 AI 用量和扣费记录，以及用户主动翻译的网页、选中文本、PDF 或字幕内容。使用自备 API Key 时，请求发送到用户选择的服务商。使用内置 AI 时，请求经过自有后端并转发给模型服务商。当前无 Google Drive 同步。按 PRIVACY.md（2026-12-21）：1.5.1 功能使用与性能统计在 Chrome/Edge 默认开启、无同意弹窗，发送随机安装标识哈希、扩展版本、功能名称、触发入口、成功/失败与耗时、目标语言、服务商类型等，用户可在「通用设置 → 使用体验」关闭；1.5.2 商店版安装与基础使用统计仅在用户主动同意后发送安装、卸载和基础翻译使用事件，可在设置中关闭。两类统计均不含原文、译文、网页地址、账号或原始 IP。
 根据公开隐私政策和实际后台字段完成后再保存声明，不能把此工作说明当成问卷已完成。

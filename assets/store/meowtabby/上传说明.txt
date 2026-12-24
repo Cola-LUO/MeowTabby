@@ -6,9 +6,9 @@ descriptions 下按商店分两个文件夹：edge/ 给 Edge 商店用，chrome/
 名称和短描述由扩展 ZIP 提供，两种浏览器共用同一份构建来源，因此固定写成不点名的「浏览器」，无法按商店拆分。
 
 2. 图片
-Extension logo：上传 logo.png（300 × 300），可复制到所有语言。
-Small promotional tile：上传 promo-small.png（440 × 280，简体中文）。
-Large promotional tile：上传 promo-large.png（1400 × 560，简体中文）。
+Extension logo：Edge 上传 logo.png（300 × 300）；Chrome 上传 chrome/logo-128.png（128 × 128）。可复制到所有语言。
+Small promotional tile：Edge 上传 promo-small.png（440 × 280，简体中文）；Chrome 上传 chrome/promo-small.png。
+Large promotional tile：Edge 上传 promo-large.png（1400 × 560，简体中文）；Chrome 上传 chrome/promo-large.png。
 Screenshots：按 01.png 至 05.png 的顺序上传（均为 1280 × 800），分别展示公式对照、双栏论文、跨页段落、跨栏段落和网页双语对照。这两张推广图和五张截图用于简体中文页面，其余语言可以只传 Logo。
 
 3. 可选搜索词（简体中文，每项单独填写）
