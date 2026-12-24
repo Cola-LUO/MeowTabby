@@ -1,7 +1,7 @@
 import type { BillingSession } from "@/utils/billing/types"
 import { IconArrowUpRight } from "@tabler/icons-react"
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import meowLogo from "@/assets/icons/meowtabby.png?url&no-inline"
 import { Button, buttonVariants } from "@/components/ui/base-ui/button"
 import { Input } from "@/components/ui/base-ui/input"
@@ -228,6 +228,156 @@ function AccountOverview({ session }: { session: BillingSession }) {
   )
 }
 
+const G2_CAPSULE_SMOOTH = 0.32
+const G2_CAPSULE_STEPS = 40
+const G2_CAPSULE_BORDER_WIDTH = 1
+const G2_CAPSULE_FOCUS_OUTSET = 3
+
+// 单峰连续曲率胶囊（无双峰）：κ(u) = κ_max * sin^exp(πu)
+export function createSinglePeakG2CapsulePath(
+  w: number,
+  h: number,
+  smooth = G2_CAPSULE_SMOOTH,
+  steps = G2_CAPSULE_STEPS,
+): string {
+  if (w <= 0 || h <= 0 || steps <= 0) return ""
+  const exp = smooth * 1.8 // 0 = 正圆半圆, 0.9~1.5 = 柔顺单峰连续曲率
+  const kRaw = Array.from({ length: steps + 1 }, (_, i) =>
+    exp === 0 ? 1 : Math.sin(Math.PI * (i / steps)) ** exp,
+  )
+  const cumK = [0]
+  for (let i = 1; i <= steps; i++) {
+    cumK.push(cumK[i - 1]! + (0.5 * (kRaw[i - 1]! + kRaw[i]!)) / steps)
+  }
+  const totalK = cumK[steps]!
+  const thetas = cumK.map((c) => Math.PI * (1 - c / totalK))
+  const xs = [0]
+  const ys = [0]
+  for (let i = 1; i <= steps; i++) {
+    xs.push(xs[i - 1]! + (0.5 * (Math.cos(thetas[i - 1]!) + Math.cos(thetas[i]!))) / steps)
+    ys.push(ys[i - 1]! + (0.5 * (Math.sin(thetas[i - 1]!) + Math.sin(thetas[i]!))) / steps)
+  }
+  const scale = h / ys[steps]!
+  const endPts = xs.map((x, i) => ({ x: x * scale, y: ys[i]! * scale }))
+  const minX = -Math.min(...endPts.map((pt) => pt.x))
+  const p = Math.min(minX, w / 2)
+  const sx = p / (minX || 1)
+
+  const left = endPts.map((pt) => ({ x: p + pt.x * sx, y: pt.y }))
+  const right = endPts
+    .slice()
+    .reverse()
+    .map((pt) => ({ x: w - p - pt.x * sx, y: pt.y }))
+  return [
+    `M ${left[0]!.x.toFixed(2)} 0 L ${right[right.length - 1]!.x.toFixed(2)} 0`,
+    ...right
+      .slice()
+      .reverse()
+      .slice(1)
+      .map((pt) => `L ${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`),
+    `L ${left[left.length - 1]!.x.toFixed(2)} ${h.toFixed(2)}`,
+    ...left
+      .slice()
+      .reverse()
+      .slice(1)
+      .map((pt) => `L ${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`),
+    "Z",
+  ].join(" ")
+}
+
+function ProjectWebsiteLink() {
+  const linkRef = useRef<HTMLAnchorElement>(null)
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null)
+
+  useLayoutEffect(() => {
+    const el = linkRef.current
+    if (!el) return undefined
+
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) return
+      setSize((prev) => {
+        if (
+          prev &&
+          Math.abs(prev.width - rect.width) < 0.01 &&
+          Math.abs(prev.height - rect.height) < 0.01
+        ) {
+          return prev
+        }
+        return { width: rect.width, height: rect.height }
+      })
+    }
+
+    updateSize()
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(updateSize)
+      observer.observe(el)
+      return () => observer.disconnect()
+    }
+    return undefined
+  }, [])
+
+  const inset = G2_CAPSULE_BORDER_WIDTH / 2
+  const capsulePath = size
+    ? createSinglePeakG2CapsulePath(
+        size.width - inset * 2,
+        size.height - inset * 2,
+        G2_CAPSULE_SMOOTH,
+        G2_CAPSULE_STEPS,
+      )
+    : ""
+  const focusPath = size
+    ? createSinglePeakG2CapsulePath(
+        size.width + G2_CAPSULE_FOCUS_OUTSET * 2,
+        size.height + G2_CAPSULE_FOCUS_OUTSET * 2,
+        G2_CAPSULE_SMOOTH,
+        G2_CAPSULE_STEPS,
+      )
+    : ""
+
+  return (
+    <a
+      ref={linkRef}
+      className="group relative inline-flex h-[34px] min-w-[124px] shrink-0 items-center justify-center gap-1.5 border border-transparent px-3 text-xs leading-4 font-medium text-foreground transition-colors hover:text-accent-foreground focus-visible:outline-none"
+      href="https://netxmeow.top/meowtabby/"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {size && capsulePath && (
+        <svg
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-px overflow-visible"
+          width={size.width}
+          height={size.height}
+          viewBox={`0 0 ${size.width} ${size.height}`}
+        >
+          <path
+            d={capsulePath}
+            transform={`translate(${inset} ${inset})`}
+            strokeWidth={G2_CAPSULE_BORDER_WIDTH}
+            className="fill-background stroke-border drop-shadow-[0_1px_2px_rgb(0_0_0_/_0.05)] transition-colors group-hover:fill-accent group-active:fill-accent/80"
+          />
+          <path
+            d={focusPath}
+            transform={`translate(${-G2_CAPSULE_FOCUS_OUTSET} ${-G2_CAPSULE_FOCUS_OUTSET})`}
+            fill="none"
+            strokeWidth={2}
+            className="stroke-ring opacity-0 transition-opacity group-focus-visible:opacity-100"
+          />
+        </svg>
+      )}
+      <span className="relative z-10 inline-flex items-center gap-1.5">
+        <img src={meowLogo} alt="" className="size-4 shrink-0" />
+        <span>{i18n.t("popup.more.projectWebsite")}</span>
+        <IconArrowUpRight
+          aria-hidden="true"
+          className="size-3.5 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
+        />
+      </span>
+    </a>
+  )
+}
+
 export function AccountPage() {
   const { session, sessionLoading } = useBillingSession()
 
@@ -242,19 +392,7 @@ export function AccountPage() {
       title={
         <span className="flex flex-wrap items-center justify-between gap-4">
           <span>{accountTitle}</span>
-          <a
-            className="group inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1.5 text-xs leading-4 font-medium text-foreground shadow-xs transition-all hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-accent/80"
-            href="https://netxmeow.top/meowtabby/"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <img src={meowLogo} alt="" className="size-4 shrink-0" />
-            <span>{i18n.t("popup.more.projectWebsite")}</span>
-            <IconArrowUpRight
-              aria-hidden="true"
-              className="size-3.5 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
-            />
-          </a>
+          <ProjectWebsiteLink />
         </span>
       }
       description={

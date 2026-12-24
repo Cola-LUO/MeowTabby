@@ -35,7 +35,7 @@ import {
   onBillingSessionChanged,
   setBillingSession,
 } from "@/utils/billing/session"
-import { AccountPage } from "../index"
+import { AccountPage, createSinglePeakG2CapsulePath } from "../index"
 
 function renderPage() {
   const queryClient = new QueryClient({
@@ -53,13 +53,47 @@ beforeEach(() => {
 })
 
 describe("AccountPage", () => {
-  it("在标题区域显示打开官网的按钮", async () => {
-    vi.mocked(getBillingSession).mockResolvedValue(null)
-    renderPage()
-    const website = await screen.findByRole("link", { name: "popup.more.projectWebsite" })
-    expect(website).toHaveAttribute("href", "https://netxmeow.top/meowtabby/")
-    expect(website).toHaveAttribute("target", "_blank")
-    expect(website.closest("header")).not.toBeNull()
+  it("在标题区域显示单峰连续曲率胶囊样式的官网按钮", async () => {
+    const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      width: 124,
+      height: 34,
+      top: 0,
+      left: 0,
+      right: 124,
+      bottom: 34,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    })
+    try {
+      vi.mocked(getBillingSession).mockResolvedValue(null)
+      renderPage()
+      const website = await screen.findByRole("link", { name: "popup.more.projectWebsite" })
+      expect(website).toHaveAttribute("href", "https://netxmeow.top/meowtabby/")
+      expect(website).toHaveAttribute("target", "_blank")
+      expect(website).toHaveClass("h-[34px]", "min-w-[124px]")
+      expect(website.closest("header")).not.toBeNull()
+
+      const svg = website.querySelector("svg[aria-hidden='true']")
+      expect(svg).not.toBeNull()
+      expect(svg).toHaveClass("-inset-px")
+      expect(svg).toHaveAttribute("viewBox", "0 0 124 34")
+      const capsulePath = svg?.querySelector("path")
+      expect(capsulePath).toHaveAttribute("d", createSinglePeakG2CapsulePath(123, 33, 0.32, 40))
+    } finally {
+      rectSpy.mockRestore()
+    }
+  })
+
+  it("createSinglePeakG2CapsulePath 使用单峰参数生成闭合路径", () => {
+    const g2Path = createSinglePeakG2CapsulePath(124, 34, 0.32, 40)
+    const circlePath = createSinglePeakG2CapsulePath(124, 34, 0, 40)
+    expect(g2Path.startsWith("M ")).toBe(true)
+    expect(g2Path.endsWith(" Z")).toBe(true)
+    expect(g2Path).not.toBe(circlePath)
+    expect(g2Path).toContain("M 23.24 0 L 100.76 0")
+    expect(circlePath).toContain("M 17.00 0 L 107.00 0")
+    expect(createSinglePeakG2CapsulePath(0, 34)).toBe("")
   })
 
   it("offers website login without asking for credentials in settings", async () => {
