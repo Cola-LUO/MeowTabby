@@ -103,3 +103,36 @@ export async function openOptionsPage(options?: OpenOptionsPageOptions) {
 
   await browser.runtime.openOptionsPage()
 }
+
+function matchesOptionsRoute(urlString: string, optionsBaseUrl: string, route: `/${string}`) {
+  if (!urlString.startsWith(optionsBaseUrl)) return false
+  try {
+    const hash = new URL(urlString).hash
+    const hashPath = hash.startsWith("#") ? hash.slice(1) : hash
+    return (
+      hashPath === route || hashPath.startsWith(`${route}/`) || hashPath.startsWith(`${route}?`)
+    )
+  } catch {
+    return false
+  }
+}
+
+export async function focusExistingOptionsTab(route: `/${string}` = "/account"): Promise<boolean> {
+  if (!browser.tabs?.query || !browser.tabs?.update) return false
+
+  const optionsBaseUrl = browser.runtime.getURL("/options.html")
+  const tabs = await browser.tabs.query({})
+  const targetTab = tabs.find(
+    (tab): tab is typeof tab & { id: number } =>
+      typeof tab.id === "number" &&
+      typeof tab.url === "string" &&
+      matchesOptionsRoute(tab.url, optionsBaseUrl, route),
+  )
+  if (!targetTab) return false
+
+  await browser.tabs.update(targetTab.id, { active: true })
+  if (typeof targetTab.windowId === "number" && browser.windows?.update) {
+    await browser.windows.update(targetTab.windowId, { focused: true })
+  }
+  return true
+}

@@ -7,7 +7,7 @@ import { CONFIG_STORAGE_KEY } from "@/utils/constants/config"
 import { initI18n, setUiLanguage } from "@/utils/i18n"
 import { logger } from "@/utils/logger"
 import { onMessage } from "@/utils/message"
-import { openOptionsPage } from "@/utils/navigation"
+import { focusExistingOptionsTab, openOptionsPage } from "@/utils/navigation"
 import { SessionCacheGroupRegistry } from "@/utils/session-cache/session-cache-group-registry"
 import { runAiSegmentSubtitles } from "./ai-segmentation"
 import { setupAnalyticsMessageHandlers } from "./analytics"
@@ -97,6 +97,15 @@ export default defineBackground({
     onMessage("openOptionsPage", async (message) => {
       logger.info("openOptionsPage", message.data)
       await openOptionsPage(message.data)
+    })
+
+    onMessage("returnToExtensionAfterLogin", async () => {
+      try {
+        return await focusExistingOptionsTab("/account")
+      } catch (error) {
+        logger.warn("returnToExtensionAfterLogin failed", error)
+        return false
+      }
     })
 
     setupSidePanelMessageHandler({

@@ -31,6 +31,7 @@ export interface ProtocolMap {
   getSenderTabUrl: () => string | null
   openPage: (data: { url: string; active?: boolean }) => void
   openOptionsPage: (data?: { route?: `/${string}` }) => void
+  returnToExtensionAfterLogin: () => Promise<boolean>
   toggleSidePanel: (data?: { source?: "content-script" | "extension-user-action" }) => Promise<
     | { ok: true; action: "opened" | "closed" }
     | {

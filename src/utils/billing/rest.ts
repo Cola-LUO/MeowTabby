@@ -1,5 +1,5 @@
 // src/utils/billing/rest.ts
-import type { BillingLoginResult, BillingMe } from "./types"
+import type { BillingMe } from "./types"
 import { env } from "@/env"
 import { i18n } from "@/utils/i18n"
 import { attachRequestErrorMeta } from "@/utils/request/retry-policy"
@@ -112,24 +112,8 @@ async function billingJson<T>(path: string, options: BillingFetchOptions = {}): 
   return (await response.json()) as T
 }
 
-export const billingRegister = (input: { email: string; password: string; displayName?: string }) =>
-  billingJson<{ message: string; user_id: string; mail_sent: boolean }>("/register", {
-    body: { email: input.email, password: input.password, display_name: input.displayName ?? "" },
-  })
-
-export const billingLogin = (input: { email: string; password: string }) =>
-  billingJson<BillingLoginResult>("/login", { body: input })
-
 export const billingLogout = (sessionId: string) =>
   billingJson<{ message: string }>("/logout", { sessionId })
-
-export const billingForgotPassword = (email: string) =>
-  billingJson<{ message: string }>("/forgot-password", { body: { email } })
-
-export const billingResetPassword = (input: { email: string; code: string; newPassword: string }) =>
-  billingJson<{ message: string }>("/reset-password", {
-    body: { email: input.email, code: input.code, new_password: input.newPassword },
-  })
 
 export const billingMe = (sessionId: string) =>
   billingJson<BillingMe>("/me", { method: "GET", sessionId })

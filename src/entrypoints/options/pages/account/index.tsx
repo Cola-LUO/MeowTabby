@@ -5,57 +5,69 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import meowLogo from "@/assets/icons/meowtabby.png?url&no-inline"
 import { Badge } from "@/components/ui/base-ui/badge"
 import { Button, buttonVariants } from "@/components/ui/base-ui/button"
-import { Input } from "@/components/ui/base-ui/input"
-import { Label } from "@/components/ui/base-ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/base-ui/popover"
 import { useBillingSession } from "@/hooks/use-billing-session"
 import { formatBalanceAsPoints } from "@/utils/billing/points"
-import {
-  billingForgotPassword,
-  billingLogin,
-  billingLogout,
-  billingMe,
-  billingResetPassword,
-} from "@/utils/billing/rest"
-import { clearBillingSession, setBillingSession } from "@/utils/billing/session"
-import { BILLING_LOGIN_URL } from "@/utils/billing/website"
+import { billingLogout, billingMe } from "@/utils/billing/rest"
+import { clearBillingSession } from "@/utils/billing/session"
+import { BILLING_CHANGE_PASSWORD_URL, BILLING_LOGIN_URL } from "@/utils/billing/website"
 import { i18n } from "@/utils/i18n"
 import { logger } from "@/utils/logger"
 import { cn } from "@/utils/styles/utils"
 import { ConfigSection } from "../../components/config-section"
 import { PageLayout } from "../../components/page-layout"
 
-function squirclePath(w: number, h: number, r: number, n = 3.8, steps = 18, inset = 0): string {
+const CARD_SQUIRCLE_RADIUS = 28
+const CARD_SQUIRCLE_SMOOTH = 82
+const SQUIRCLE_KAPPA_CIRCLE = 0.5522847498
+
+export function createSquircleCardPath(
+  w: number,
+  h: number,
+  radius = CARD_SQUIRCLE_RADIUS,
+  smoothPct = CARD_SQUIRCLE_SMOOTH,
+  inset = 0,
+): string {
   const W = w - inset * 2
   const H = h - inset * 2
-  const R = Math.min(r, W / 2, H / 2)
-  const exp = 2 / n
-  const pts: string[] = []
-  const corner = (cx: number, cy: number, a0: number, a1: number) => {
-    for (let i = 0; i <= steps; i++) {
-      const t = a0 + ((a1 - a0) * i) / steps
-      const ct = Math.cos(t)
-      const st = Math.sin(t)
-      const x = cx + Math.sign(ct) * Math.pow(Math.abs(ct), exp) * R
-      const y = cy + Math.sign(st) * Math.pow(Math.abs(st), exp) * R
-      pts.push(`${x.toFixed(2)},${y.toFixed(2)}`)
-    }
-  }
-  corner(inset + W - R, inset + R, -Math.PI / 2, 0)
-  corner(inset + W - R, inset + H - R, 0, Math.PI / 2)
-  corner(inset + R, inset + H - R, Math.PI / 2, Math.PI)
-  corner(inset + R, inset + R, Math.PI, (3 * Math.PI) / 2)
-  return `M ${pts[0]} L ${pts.slice(1).join(" L ")} Z`
+  if (W <= 0 || H <= 0) return ""
+
+  const s = Math.max(0, Math.min(1, smoothPct / 100))
+  const maxR = Math.min(W, H) / 2
+  const r = Math.min(Math.max(1, radius), maxR)
+  const p = Math.min(r * (1 + 0.52 * s), maxR)
+  const handle = r * (1 - SQUIRCLE_KAPPA_CIRCLE) * (1 - 0.82 * s)
+
+  const x0 = inset
+  const y0 = inset
+  const x1 = inset + W
+  const y1 = inset + H
+
+  const fmt = (n: number) => n.toFixed(2)
+  return [
+    `M ${fmt(x0 + p)} ${fmt(y0)}`,
+    `L ${fmt(x1 - p)} ${fmt(y0)}`,
+    `C ${fmt(x1 - handle)} ${fmt(y0)} ${fmt(x1)} ${fmt(y0 + handle)} ${fmt(x1)} ${fmt(y0 + p)}`,
+    `L ${fmt(x1)} ${fmt(y1 - p)}`,
+    `C ${fmt(x1)} ${fmt(y1 - handle)} ${fmt(x1 - handle)} ${fmt(y1)} ${fmt(x1 - p)} ${fmt(y1)}`,
+    `L ${fmt(x0 + p)} ${fmt(y1)}`,
+    `C ${fmt(x0 + handle)} ${fmt(y1)} ${fmt(x0)} ${fmt(y1 - handle)} ${fmt(x0)} ${fmt(y1 - p)}`,
+    `L ${fmt(x0)} ${fmt(y0 + p)}`,
+    `C ${fmt(x0)} ${fmt(y0 + handle)} ${fmt(x0 + handle)} ${fmt(y0)} ${fmt(x0 + p)} ${fmt(y0)}`,
+    "Z",
+  ].join(" ")
 }
 
 function SquircleCard({
   children,
   className,
-  radius = 28,
+  radius = CARD_SQUIRCLE_RADIUS,
+  smooth = CARD_SQUIRCLE_SMOOTH,
 }: {
   children: React.ReactNode
   className?: string
   radius?: number
+  smooth?: number
 }) {
   const cardRef = useRef<HTMLDivElement>(null)
   const [geometry, setGeometry] = useState<{
@@ -71,9 +83,9 @@ function SquircleCard({
 
     const sync = () => {
       const rect = node.getBoundingClientRect()
-      if (!rect.width || !rect.height) return
-      const clip = squirclePath(rect.width, rect.height, radius, 3.8, 18, 0)
-      const stroke = squirclePath(rect.width, rect.height, radius - 0.5, 3.8, 18, 0.5)
+      if (rect.width <= 1 || rect.height <= 1) return
+      const clip = createSquircleCardPath(rect.width, rect.height, radius, smooth, 0)
+      const stroke = createSquircleCardPath(rect.width, rect.height, radius - 0.5, smooth, 0.5)
       setGeometry({ width: rect.width, height: rect.height, clip, stroke })
     }
 
@@ -82,14 +94,14 @@ function SquircleCard({
     const observer = new ResizeObserver(sync)
     observer.observe(node)
     return () => observer.disconnect()
-  }, [radius])
+  }, [radius, smooth])
 
   return (
     <div className={cn("relative [filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.04))]", className)}>
       <div
         ref={cardRef}
         className={cn(
-          "relative overflow-hidden bg-card text-card-foreground",
+          "relative overflow-hidden bg-card bg-[linear-gradient(180deg,#fbf3e4_0%,#ffffff_52%,#ffffff_100%)] text-card-foreground dark:bg-[linear-gradient(180deg,rgba(217,155,67,0.18)_0%,transparent_52%,transparent_100%)]",
           !geometry &&
             "rounded-[26px] border border-[rgba(166,113,39,0.24)] dark:border-[rgba(217,155,67,0.32)]",
         )}
@@ -226,131 +238,6 @@ function PointsRulesInfo() {
   )
 }
 
-function ErrorText({ message }: { message: string | null }) {
-  if (!message) return null
-  return <p className="text-sm text-destructive">{message}</p>
-}
-
-function ChangePasswordForm({
-  email,
-  displayName,
-  onDone,
-  onCancel,
-}: {
-  email: string
-  displayName: string | null
-  onDone: () => void
-  onCancel: () => void
-}) {
-  const [code, setCode] = useState("")
-  const [newPassword, setNewPassword] = useState("")
-  const [confirmPassword, setConfirmPassword] = useState("")
-  const [codeSent, setCodeSent] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const sendCode = useMutation({
-    mutationFn: () => billingForgotPassword(email),
-    onSuccess: () => {
-      setCodeSent(true)
-      setError(null)
-    },
-    onError: (err: Error) => setError(err.message),
-  })
-
-  // /reset-password 成功会吊销该用户全部旧会话（含当前会话）：改完立即用新密码重登刷新本地会话
-  const change = useMutation({
-    mutationFn: async () => {
-      await billingResetPassword({ email, code, newPassword })
-      const result = await billingLogin({ email, password: newPassword })
-      return setBillingSession({ sessionId: result.session_id, email, displayName })
-    },
-    onSuccess: onDone,
-    onError: (err: Error) => setError(err.message),
-  })
-
-  return (
-    <form
-      className="grid max-w-sm gap-3"
-      onSubmit={(event) => {
-        event.preventDefault()
-        setError(null)
-        if (newPassword !== confirmPassword) {
-          setError(i18n.t("billing.errors.passwordMismatch"))
-          return
-        }
-        change.mutate()
-      }}
-    >
-      <p className="text-sm text-muted-foreground">
-        {i18n.t("billing.changePassword.description", [email])}
-      </p>
-      {codeSent && (
-        <p className="text-sm text-muted-foreground">{i18n.t("billing.reset.codeSent", [email])}</p>
-      )}
-      <div className="grid gap-1.5">
-        <Label htmlFor="billing-changepw-code">{i18n.t("billing.changePassword.code")}</Label>
-        <div className="flex gap-2">
-          <Input
-            id="billing-changepw-code"
-            className="min-w-0 flex-1"
-            inputMode="numeric"
-            maxLength={6}
-            value={code}
-            onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
-            required
-          />
-          <Button
-            type="button"
-            variant="outline"
-            disabled={sendCode.isPending}
-            onClick={() => sendCode.mutate()}
-          >
-            {i18n.t(codeSent ? "billing.reset.resend" : "billing.reset.sendCode")}
-          </Button>
-        </div>
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="billing-changepw-password">
-          {i18n.t("billing.changePassword.newPassword")}
-        </Label>
-        <Input
-          id="billing-changepw-password"
-          type="password"
-          autoComplete="new-password"
-          minLength={8}
-          value={newPassword}
-          onChange={(event) => setNewPassword(event.target.value)}
-          required
-        />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="billing-changepw-password-confirm">
-          {i18n.t("billing.changePassword.confirmPassword")}
-        </Label>
-        <Input
-          id="billing-changepw-password-confirm"
-          type="password"
-          autoComplete="new-password"
-          value={confirmPassword}
-          onChange={(event) => setConfirmPassword(event.target.value)}
-          required
-        />
-      </div>
-      <ErrorText message={error} />
-      <Button type="submit" disabled={change.isPending || code.length !== 6}>
-        {i18n.t("billing.changePassword.submit")}
-      </Button>
-      <button
-        type="button"
-        className="cursor-pointer text-left text-sm text-primary"
-        onClick={onCancel}
-      >
-        {i18n.t("billing.changePassword.cancel")}
-      </button>
-    </form>
-  )
-}
-
 function AccountOverview({ session }: { session: BillingSession }) {
   const meQuery = useQuery({
     queryKey: ["billing", "me", session.sessionId],
@@ -358,9 +245,6 @@ function AccountOverview({ session }: { session: BillingSession }) {
     retry: false,
     staleTime: 60_000,
   })
-
-  const [changingPassword, setChangingPassword] = useState(false)
-  const [notice, setNotice] = useState<string | null>(null)
 
   const logout = useMutation({
     mutationFn: async () => {
@@ -404,7 +288,7 @@ function AccountOverview({ session }: { session: BillingSession }) {
       contentClassName="gap-4"
     >
       <SquircleCard className="max-w-2xl">
-        <div className="bg-[linear-gradient(135deg,rgba(166,113,39,0.10),transparent_65%)] px-6.5 pt-5.5 pb-4.5 dark:bg-[linear-gradient(135deg,rgba(217,155,67,0.16),transparent_65%)]">
+        <div className="px-6.5 pt-5.5 pb-4.5">
           <div className="flex min-h-[22px] items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
             <span>{i18n.t("billing.account.totalBalance")}</span>
             <PointsRulesInfo />
@@ -438,7 +322,12 @@ function AccountOverview({ session }: { session: BillingSession }) {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 border-t border-border px-6.5 py-5 sm:grid-cols-3">
+        <div
+          aria-hidden="true"
+          className="mx-6.5 h-px bg-[rgba(120,82,36,0.09)] dark:bg-[rgba(217,155,67,0.14)]"
+        />
+
+        <div className="grid grid-cols-1 gap-5 px-6.5 py-5 sm:grid-cols-3">
           <div>
             <div className="text-[13px] leading-[1.35] font-medium text-card-foreground/90">
               {i18n.t("billing.account.cashBalance")}
@@ -476,25 +365,32 @@ function AccountOverview({ session }: { session: BillingSession }) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-border px-6.5 py-3 text-xs">
+        <div
+          aria-hidden="true"
+          className="mx-6.5 h-px bg-[rgba(120,82,36,0.09)] dark:bg-[rgba(217,155,67,0.14)]"
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-2.5 px-6.5 py-3 text-xs">
           <div className="min-w-0 truncate">
             <span className="text-muted-foreground">{i18n.t("billing.account.emailPrefix")}</span>
             <span className="font-medium text-card-foreground">{me?.email ?? session.email}</span>
           </div>
           <div className="inline-flex shrink-0 items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setNotice(null)
-                setChangingPassword(true)
-              }}
+            <a
+              href={BILLING_CHANGE_PASSWORD_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn(
+                buttonVariants({ variant: "outline", size: "sm" }),
+                "border-transparent dark:border-transparent",
+              )}
             >
               {i18n.t("billing.account.changePassword")}
-            </Button>
+            </a>
             <Button
               variant="outline"
               size="sm"
+              className="border-transparent dark:border-transparent"
               disabled={logout.isPending}
               onClick={() => logout.mutate()}
             >
@@ -504,25 +400,9 @@ function AccountOverview({ session }: { session: BillingSession }) {
         </div>
       </SquircleCard>
 
-      {changingPassword ? (
-        <ChangePasswordForm
-          email={meQuery.data?.email ?? session.email}
-          displayName={session.displayName}
-          onDone={() => {
-            setChangingPassword(false)
-            setNotice(i18n.t("billing.changePassword.success"))
-          }}
-          onCancel={() => {
-            setChangingPassword(false)
-            setNotice(null)
-          }}
-        />
-      ) : (
-        <div className="grid max-w-2xl gap-2">
-          {notice && <p className="text-xs text-muted-foreground">{notice}</p>}
-          <p className="text-xs text-muted-foreground">{i18n.t("billing.account.rechargeGuide")}</p>
-        </div>
-      )}
+      <div className="grid max-w-2xl gap-2">
+        <p className="text-xs text-muted-foreground">{i18n.t("billing.account.rechargeGuide")}</p>
+      </div>
     </ConfigSection>
   )
 }
@@ -708,7 +588,7 @@ export function AccountPage() {
             target="_blank"
             rel="noopener noreferrer"
           >
-            {i18n.t("account.login")}
+            {i18n.t("account.loginOrRegister")}
             <IconArrowUpRight aria-hidden="true" />
           </a>
         </div>

@@ -3,6 +3,7 @@ extName: 翻译喵 - 网页和PDF翻译
 extDescription: 翻译喵是一款开放源代码的浏览器插件，支持网页与 PDF 的对照翻译，帮助你读懂外文网页和论文。
 account:
   login: 登录
+  loginOrRegister: 登录 / 注册
   webApp: 网页应用
   logout: 退出登录
   logoutError: 退出登录失败，请重试
@@ -12,7 +13,6 @@ billing:
     balanceInsufficient: 需使用自定义API，或登录充值使用
     sessionExpired: 登录已过期，请重新登录
     generic: 请求失败，请稍后重试
-    passwordMismatch: 两次输入的新密码不一致，请重新输入
   account:
     title: " "
     description: 登录、注册并管理翻译余额
@@ -43,48 +43,6 @@ billing:
     loginOrRegister: " "
     infoTitle: 账户信息
     changePassword: 修改密码
-  login:
-    title: 登录
-    email: 邮箱
-    password: 密码
-    submit: 登录
-    forgotPassword: 忘记密码？
-    switchToRegister: 注册新账号
-  register:
-    title: 注册
-    displayName: 昵称
-    email: 邮箱
-    password: 密码
-    confirmPassword: 确认密码
-    submit: 注册
-    switchToLogin: 已有账号？去登录
-    codeTitle: 输入验证码
-    codeDescription: 6 位验证码已发送至 $1（10 分钟内有效）
-    code: 验证码
-    verify: 验证并激活
-    resend: 重新发送
-    resendSuccess: 新验证码已发送
-  reset:
-    title: 重置密码
-    email: 邮箱
-    requestDescription: 输入账号邮箱，我们将发送验证码。
-    sendCode: 发送验证码
-    resend: 重新发送
-    codeSent: 验证码已发送至 $1
-    code: 验证码
-    newPassword: 新密码
-    confirmPassword: 确认新密码
-    submit: 重置密码
-    backToLogin: 返回登录
-    success: 密码已重置，请使用新密码登录
-  changePassword:
-    description: 将向你的登录邮箱 $1 发送验证码，验证后即可设置新密码。
-    code: 验证码
-    newPassword: 新密码
-    confirmPassword: 确认新密码
-    submit: 提交
-    success: 密码已修改
-    cancel: 取消
 dataTypes:
   string: 文本
   number: 数字

@@ -81,9 +81,3 @@ export interface BillingMe {
   total_tokens: number
   recent_calls: BillingRecentCall[]
 }
-
-export interface BillingLoginResult {
-  session_id: string
-  user_id: string
-  expires_in_days: number
-}

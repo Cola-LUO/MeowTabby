@@ -106,7 +106,7 @@ describe("useUserAccountMenu (billing)", () => {
     await waitFor(() => expect(result.current.isPending).toBe(false))
     act(() => result.current.openAccountLogin())
     expect(sendMessage).toHaveBeenCalledWith("openPage", {
-      url: "https://netxmeow.top/meowtabby/login/",
+      url: "https://netxmeow.top/meowtabby/login/?from=extension",
     })
   })
 

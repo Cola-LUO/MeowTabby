@@ -52,12 +52,12 @@ export function UserAccountMenuSidebar() {
         <SidebarMenuItem>
           <SidebarMenuButton
             size="lg"
-            tooltip={i18n.t("account.login")}
+            tooltip={i18n.t("account.loginOrRegister")}
             onClick={account.openAccountLogin}
             className="cursor-pointer"
           >
             {avatar}
-            <span className="truncate font-medium">{i18n.t("account.login")}</span>
+            <span className="truncate font-medium">{i18n.t("account.loginOrRegister")}</span>
           </SidebarMenuButton>
         </SidebarMenuItem>
       </SidebarMenu>

@@ -11,15 +11,7 @@ vi.mock("@/env", () => ({
 }))
 
 import { clearBillingSession } from "@/utils/billing/session"
-import {
-  BillingApiError,
-  billingCancel,
-  billingLogin,
-  billingMe,
-  billingRegister,
-  billingResetPassword,
-  classifyBillingHttpError,
-} from "../rest"
+import { BillingApiError, billingCancel, billingMe, classifyBillingHttpError } from "../rest"
 
 const fetchMock = vi.fn<(...args: any[]) => any>()
 
@@ -42,21 +34,6 @@ afterEach(() => {
 })
 
 describe("request shapes", () => {
-  it("registers with display_name and posts JSON", async () => {
-    fetchMock.mockResolvedValue(
-      jsonResponse(200, { message: "ok", user_id: "u1", mail_sent: true }),
-    )
-    await billingRegister({ email: "a@b.c", password: "password1", displayName: "妮称" })
-    const [url, init] = fetchMock.mock.calls[0]!
-    expect(url).toBe("https://billing.test/register")
-    expect(init.method).toBe("POST")
-    expect(JSON.parse(init.body)).toEqual({
-      email: "a@b.c",
-      password: "password1",
-      display_name: "妮称",
-    })
-  })
-
   it("attaches Bearer session on /me GET", async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(200, {
@@ -86,16 +63,6 @@ describe("request shapes", () => {
     expect(init.headers.Authorization).toBe("Bearer sess-1")
     expect(JSON.parse(init.body)).toEqual({ request_id: "rid-1" })
   })
-
-  it("maps reset-password field names", async () => {
-    fetchMock.mockResolvedValue(jsonResponse(200, { message: "ok" }))
-    await billingResetPassword({ email: "a@b.c", code: "123456", newPassword: "password2" })
-    expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toEqual({
-      email: "a@b.c",
-      code: "123456",
-      new_password: "password2",
-    })
-  })
 })
 
 describe("error handling", () => {
@@ -106,17 +73,15 @@ describe("error handling", () => {
   })
 
   it("surfaces the server detail message", async () => {
-    fetchMock.mockResolvedValue(jsonResponse(409, { detail: "该邮箱已注册" }))
-    await expect(billingRegister({ email: "a@b.c", password: "password1" })).rejects.toThrow(
-      "该邮箱已注册",
-    )
+    fetchMock.mockResolvedValue(jsonResponse(409, { detail: "请求冲突" }))
+    await expect(billingCancel("sess-1", "rid-1")).rejects.toThrow("请求冲突")
   })
 
   it("classifies a network failure as retryable", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"))
-    const promise = billingLogin({ email: "a@b.c", password: "password1" })
+    const promise = billingMe("sess-1")
     await expect(promise).rejects.toMatchObject({ name: "BillingApiError" })
-    await expect(billingLogin({ email: "a@b.c", password: "password1" })).rejects.toSatisfy(
+    await expect(billingMe("sess-1")).rejects.toSatisfy(
       (error: unknown) => getRequestErrorMeta(error).kind === "network",
     )
   })

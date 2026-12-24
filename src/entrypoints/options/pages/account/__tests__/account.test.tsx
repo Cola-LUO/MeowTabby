@@ -12,31 +12,18 @@ vi.mock("@/env", () => ({
 
 vi.mock("@/utils/billing/session", () => ({
   getBillingSession: vi.fn<(...args: any[]) => any>(),
-  setBillingSession: vi.fn<(...args: any[]) => any>(),
   clearBillingSession: vi.fn<(...args: any[]) => any>().mockResolvedValue(undefined),
   onBillingSessionChanged: vi.fn<(...args: any[]) => any>().mockReturnValue(() => {}),
 }))
 vi.mock("@/utils/billing/rest", () => ({
-  billingLogin: vi.fn<(...args: any[]) => any>(),
-  billingForgotPassword: vi.fn<(...args: any[]) => any>(),
-  billingResetPassword: vi.fn<(...args: any[]) => any>(),
   billingLogout: vi.fn<(...args: any[]) => any>(),
   billingMe: vi.fn<(...args: any[]) => any>(),
 }))
 
-import {
-  billingForgotPassword,
-  billingLogin,
-  billingMe,
-  billingResetPassword,
-} from "@/utils/billing/rest"
-import {
-  getBillingSession,
-  onBillingSessionChanged,
-  setBillingSession,
-} from "@/utils/billing/session"
+import { billingMe } from "@/utils/billing/rest"
+import { getBillingSession, onBillingSessionChanged } from "@/utils/billing/session"
 import { i18n } from "@/utils/i18n"
-import { AccountPage, createSinglePeakG2CapsulePath } from "../index"
+import { AccountPage, createSinglePeakG2CapsulePath, createSquircleCardPath } from "../index"
 
 function renderPage() {
   const queryClient = new QueryClient({
@@ -97,15 +84,101 @@ describe("AccountPage", () => {
     expect(createSinglePeakG2CapsulePath(0, 34)).toBe("")
   })
 
+  it("createSquircleCardPath 使用三次贝塞尔连续曲率参数生成闭合路径", () => {
+    const squirclePath = createSquircleCardPath(672, 260, 28, 82, 0)
+    const circlePath = createSquircleCardPath(672, 260, 28, 0, 0)
+    const insetStrokePath = createSquircleCardPath(672, 260, 27.5, 82, 0.5)
+
+    expect(
+      squirclePath.startsWith("M 39.94 0.00 L 632.06 0.00 C 667.89 0.00 672.00 4.11 672.00 39.94"),
+    ).toBe(true)
+    expect(squirclePath.endsWith(" Z")).toBe(true)
+    expect(squirclePath).not.toBe(circlePath)
+    expect(circlePath.startsWith("M 28.00 0.00 L 644.00 0.00")).toBe(true)
+    expect(insetStrokePath.startsWith("M ")).toBe(true)
+    expect(insetStrokePath).toContain(" 0.50 L ")
+    expect(insetStrokePath).toContain(" C ")
+    expect(insetStrokePath.endsWith(" Z")).toBe(true)
+    expect(createSquircleCardPath(1, 260, 28, 82, 0.5)).toBe("")
+    expect(createSquircleCardPath(672, 0, 28, 82, 0)).toBe("")
+  })
+
+  it("已登录卡片使用 28px/82% 三次贝塞尔连续曲率外框描边", async () => {
+    const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      width: 672,
+      height: 260,
+      top: 0,
+      left: 0,
+      right: 672,
+      bottom: 260,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    })
+    try {
+      vi.mocked(getBillingSession).mockResolvedValue({
+        sessionId: "sess-1",
+        email: "a@b.c",
+        displayName: "喵",
+        signedInAt: 1,
+      })
+      vi.mocked(billingMe).mockResolvedValue({
+        user_id: "u1",
+        email: "a@b.c",
+        display_name: "喵",
+        email_verified: true,
+        balance: "3.1400",
+        cash_balance: "3.1400",
+        has_debt: false,
+        gift_balance: "0.0000",
+        permanent_gift_balance: "0.0000",
+        expiring_gift_balance: "0.0000",
+        gift_expiring_30d: "0.0000",
+        active_gifts: [],
+        total_recharged: "5.0000",
+        total_spent: "1.8600",
+        total_tokens: 123,
+        recent_calls: [],
+      })
+      renderPage()
+      await waitFor(() => {
+        const cardSvg = document.querySelector("#billing-account-overview svg[aria-hidden='true']")
+        expect(cardSvg).not.toBeNull()
+        expect(cardSvg).toHaveAttribute("viewBox", "0 0 672 260")
+        expect(cardSvg?.querySelector("path")).toHaveAttribute(
+          "d",
+          createSquircleCardPath(672, 260, 27.5, 82, 0.5),
+        )
+        const cardSurface = cardSvg?.previousElementSibling
+        expect(cardSurface).toHaveClass(
+          "bg-[linear-gradient(180deg,#fbf3e4_0%,#ffffff_52%,#ffffff_100%)]",
+        )
+        expect(cardSurface?.firstElementChild).not.toHaveClass(
+          "bg-[linear-gradient(135deg,rgba(166,113,39,0.10),transparent_65%)]",
+        )
+        const dividers = cardSurface?.querySelectorAll("div.mx-6\\.5.h-px[aria-hidden='true']")
+        expect(dividers).toHaveLength(2)
+        for (const divider of dividers ?? []) {
+          expect(divider).toHaveClass(
+            "bg-[rgba(120,82,36,0.09)]",
+            "dark:bg-[rgba(217,155,67,0.14)]",
+          )
+        }
+        expect(cardSurface?.querySelectorAll(".border-t")).toHaveLength(0)
+      })
+    } finally {
+      rectSpy.mockRestore()
+    }
+  })
+
   it("offers website login without asking for credentials in settings", async () => {
     vi.mocked(getBillingSession).mockResolvedValue(null)
     renderPage()
-    const login = await screen.findByRole("link", { name: "account.login" })
-    expect(login).toHaveAttribute("href", "https://netxmeow.top/meowtabby/login/")
+    const login = await screen.findByRole("link", { name: "account.loginOrRegister" })
+    expect(login).toHaveAttribute("href", "https://netxmeow.top/meowtabby/login/?from=extension")
     expect(login).toHaveAttribute("target", "_blank")
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("options.account.title")
-    expect(screen.queryByLabelText("billing.login.email")).toBeNull()
-    expect(screen.queryByLabelText("billing.login.password")).toBeNull()
+    expect(document.querySelector("input[type='password']")).toBeNull()
   })
 
   it("shows the signed-in account when the website session reaches extension storage", async () => {
@@ -124,7 +197,7 @@ describe("AccountPage", () => {
     })
 
     expect(await screen.findByText("web@example.com")).toBeTruthy()
-    expect(screen.queryByRole("link", { name: "account.login" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "account.loginOrRegister" })).toBeNull()
     expect(billingMe).toHaveBeenCalledWith("website-session")
   })
 
@@ -342,75 +415,7 @@ describe("AccountPage", () => {
     )
   })
 
-  it("change password: sends code to login email, then resets and auto re-logs in", async () => {
-    vi.mocked(getBillingSession).mockResolvedValue({
-      sessionId: "sess-1",
-      email: "a@b.c",
-      displayName: "喵",
-      signedInAt: 1,
-    })
-    vi.mocked(billingMe).mockResolvedValue({
-      user_id: "u1",
-      email: "a@b.c",
-      display_name: "喵",
-      email_verified: true,
-      balance: "3.1400",
-      total_recharged: "5.0000",
-      total_spent: "1.8600",
-      total_tokens: 123,
-      recent_calls: [],
-    })
-    vi.mocked(billingForgotPassword).mockResolvedValue({ message: "ok" })
-    vi.mocked(billingResetPassword).mockResolvedValue({ message: "ok" })
-    vi.mocked(billingLogin).mockResolvedValue({
-      session_id: "sess-2",
-      user_id: "u1",
-      expires_in_days: 7,
-    })
-    renderPage()
-    await waitFor(() => screen.getByText("billing.account.infoTitle"))
-    // 打开修改密码表单：验证码、新密码、确认新密码输入框同页可见
-    fireEvent.click(screen.getByText("billing.account.changePassword"))
-    expect(screen.getByLabelText("billing.changePassword.code")).toBeTruthy()
-    expect(screen.getByLabelText("billing.changePassword.newPassword")).toBeTruthy()
-    expect(screen.getByLabelText("billing.changePassword.confirmPassword")).toBeTruthy()
-    // 发送验证码（到登录邮箱），按钮变为「重新发送」
-    fireEvent.click(screen.getByText("billing.reset.sendCode"))
-    await waitFor(() => {
-      expect(billingForgotPassword).toHaveBeenCalledWith("a@b.c")
-    })
-    await waitFor(() => screen.getByText("billing.reset.resend"))
-    // 提交 → /reset-password → 吊销旧会话后自动用新密码重登 → 本地会话刷新
-    fireEvent.change(screen.getByLabelText("billing.changePassword.code"), {
-      target: { value: "123456" },
-    })
-    fireEvent.change(screen.getByLabelText("billing.changePassword.newPassword"), {
-      target: { value: "newpass1" },
-    })
-    fireEvent.change(screen.getByLabelText("billing.changePassword.confirmPassword"), {
-      target: { value: "newpass1" },
-    })
-    fireEvent.click(screen.getByText("billing.changePassword.submit"))
-    await waitFor(() => {
-      expect(billingResetPassword).toHaveBeenCalledWith({
-        email: "a@b.c",
-        code: "123456",
-        newPassword: "newpass1",
-      })
-      expect(billingLogin).toHaveBeenCalledWith({ email: "a@b.c", password: "newpass1" })
-      expect(setBillingSession).toHaveBeenCalledWith({
-        sessionId: "sess-2",
-        email: "a@b.c",
-        displayName: "喵",
-      })
-    })
-    // 成功后回到账户信息视图并提示已修改
-    await waitFor(() => {
-      expect(screen.getByText("billing.changePassword.success")).toBeTruthy()
-    })
-  })
-
-  it("change password: mismatched confirm password blocks submission", async () => {
+  it("links change password to the website without rendering inline password inputs", async () => {
     vi.mocked(getBillingSession).mockResolvedValue({
       sessionId: "sess-1",
       email: "a@b.c",
@@ -429,22 +434,23 @@ describe("AccountPage", () => {
       recent_calls: [],
     })
     renderPage()
-    await waitFor(() => screen.getByText("billing.account.infoTitle"))
-    fireEvent.click(screen.getByText("billing.account.changePassword"))
-    fireEvent.change(screen.getByLabelText("billing.changePassword.code"), {
-      target: { value: "123456" },
+    const changePasswordLink = await screen.findByRole("link", {
+      name: "billing.account.changePassword",
     })
-    fireEvent.change(screen.getByLabelText("billing.changePassword.newPassword"), {
-      target: { value: "newpass1" },
-    })
-    fireEvent.change(screen.getByLabelText("billing.changePassword.confirmPassword"), {
-      target: { value: "different1" },
-    })
-    fireEvent.click(screen.getByText("billing.changePassword.submit"))
-    // 两次新密码不一致：前端拦截，显示错误且不请求后端
-    await waitFor(() => {
-      expect(screen.getByText("billing.errors.passwordMismatch")).toBeTruthy()
-    })
-    expect(billingResetPassword).not.toHaveBeenCalled()
+    const logoutButton = screen.getByRole("button", { name: "account.logout" })
+    expect(changePasswordLink).toHaveAttribute(
+      "href",
+      "https://netxmeow.top/meowtabby/change-password/?from=extension",
+    )
+    expect(changePasswordLink).toHaveAttribute("target", "_blank")
+    expect(changePasswordLink).toHaveClass(
+      "border-transparent",
+      "dark:border-transparent",
+      "shadow-xs",
+    )
+    expect(changePasswordLink).not.toHaveClass("border-border", "dark:border-input")
+    expect(logoutButton).toHaveClass("border-transparent", "dark:border-transparent", "shadow-xs")
+    expect(logoutButton).not.toHaveClass("border-border", "dark:border-input")
+    expect(document.querySelector("input[type='password']")).toBeNull()
   })
 })

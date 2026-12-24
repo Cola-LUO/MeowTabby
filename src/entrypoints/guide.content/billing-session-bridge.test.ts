@@ -8,7 +8,11 @@ const session = vi.hoisted(() => ({
   clearBillingSession: vi.fn<() => Promise<void>>(),
   onBillingSessionChanged: vi.fn<(callback: (value: unknown) => void) => () => void>(),
 }))
+const messaging = vi.hoisted(() => ({
+  sendMessage: vi.fn<(...args: any[]) => Promise<boolean>>(),
+}))
 vi.mock("@/utils/billing/session", () => session)
+vi.mock("@/utils/message", () => messaging)
 import { startBillingSessionBridge } from "./billing-session-bridge"
 
 const value = { sessionId: "secret", email: "a@example.com", displayName: null, signedInAt: 1 }
@@ -19,6 +23,7 @@ beforeEach(() => {
   session.setBillingSession.mockResolvedValue(value)
   session.clearBillingSession.mockResolvedValue(undefined)
   session.onBillingSessionChanged.mockReturnValue(vi.fn<() => void>())
+  messaging.sendMessage.mockResolvedValue(true)
   stop = startBillingSessionBridge()
 })
 afterEach(() => {
@@ -136,5 +141,94 @@ describe("billing session bridge", () => {
       type: "changed",
     })
     expect(event.data.session).toBeUndefined()
+  })
+
+  it("asks the background to focus the extension account tab only on extension login pages", async () => {
+    window.history.pushState({}, "", "/meowtabby/login/?from=extension")
+    const waitForState = (requestId: string) =>
+      new Promise<MessageEvent>((resolve) => {
+        const listener = (event: MessageEvent) => {
+          if (
+            event.data?.source === "meowtabby-support-extension" &&
+            event.data?.requestId === requestId
+          ) {
+            window.removeEventListener("message", listener)
+            resolve(event)
+          }
+        }
+        window.addEventListener("message", listener)
+      })
+
+    const loginResponse = waitForState("ext-login")
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: window,
+        origin: window.location.origin,
+        data: {
+          source: "meowtabby-support-page",
+          type: "set",
+          requestId: "ext-login",
+          session: value,
+          returnToExtension: true,
+        },
+      }),
+    )
+    await loginResponse
+    expect(messaging.sendMessage).toHaveBeenCalledWith("returnToExtensionAfterLogin", undefined)
+
+    messaging.sendMessage.mockClear()
+    window.history.pushState({}, "", "/meowtabby/login/")
+    const webLoginResponse = waitForState("web-login")
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: window,
+        origin: window.location.origin,
+        data: {
+          source: "meowtabby-support-page",
+          type: "set",
+          requestId: "web-login",
+          session: value,
+          returnToExtension: true,
+        },
+      }),
+    )
+    await webLoginResponse
+    expect(messaging.sendMessage).not.toHaveBeenCalled()
+    window.history.pushState({}, "", "/meowtabby/support/")
+  })
+
+  it("clears the extension session from the change-password page", async () => {
+    window.history.pushState({}, "", "/meowtabby/change-password/")
+    const response = new Promise<MessageEvent>((resolve) => {
+      const listener = (event: MessageEvent) => {
+        if (
+          event.data?.source === "meowtabby-support-extension" &&
+          event.data?.requestId === "change-password-clear"
+        ) {
+          window.removeEventListener("message", listener)
+          resolve(event)
+        }
+      }
+      window.addEventListener("message", listener)
+    })
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: window,
+        origin: window.location.origin,
+        data: {
+          source: "meowtabby-support-page",
+          type: "clear",
+          requestId: "change-password-clear",
+        },
+      }),
+    )
+    expect((await response).data).toEqual({
+      source: "meowtabby-support-extension",
+      type: "state",
+      requestId: "change-password-clear",
+      session: null,
+    })
+    expect(session.clearBillingSession).toHaveBeenCalledTimes(1)
+    window.history.pushState({}, "", "/meowtabby/support/")
   })
 })
