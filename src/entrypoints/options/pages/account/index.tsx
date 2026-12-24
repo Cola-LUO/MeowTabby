@@ -1,11 +1,13 @@
 import type { BillingSession } from "@/utils/billing/types"
 import { IconArrowUpRight } from "@tabler/icons-react"
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import meowLogo from "@/assets/icons/meowtabby.png?url&no-inline"
+import { Badge } from "@/components/ui/base-ui/badge"
 import { Button, buttonVariants } from "@/components/ui/base-ui/button"
 import { Input } from "@/components/ui/base-ui/input"
 import { Label } from "@/components/ui/base-ui/label"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/base-ui/popover"
 import { useBillingSession } from "@/hooks/use-billing-session"
 import { formatBalanceAsPoints } from "@/utils/billing/points"
 import {
@@ -22,6 +24,207 @@ import { logger } from "@/utils/logger"
 import { cn } from "@/utils/styles/utils"
 import { ConfigSection } from "../../components/config-section"
 import { PageLayout } from "../../components/page-layout"
+
+function squirclePath(w: number, h: number, r: number, n = 3.8, steps = 18, inset = 0): string {
+  const W = w - inset * 2
+  const H = h - inset * 2
+  const R = Math.min(r, W / 2, H / 2)
+  const exp = 2 / n
+  const pts: string[] = []
+  const corner = (cx: number, cy: number, a0: number, a1: number) => {
+    for (let i = 0; i <= steps; i++) {
+      const t = a0 + ((a1 - a0) * i) / steps
+      const ct = Math.cos(t)
+      const st = Math.sin(t)
+      const x = cx + Math.sign(ct) * Math.pow(Math.abs(ct), exp) * R
+      const y = cy + Math.sign(st) * Math.pow(Math.abs(st), exp) * R
+      pts.push(`${x.toFixed(2)},${y.toFixed(2)}`)
+    }
+  }
+  corner(inset + W - R, inset + R, -Math.PI / 2, 0)
+  corner(inset + W - R, inset + H - R, 0, Math.PI / 2)
+  corner(inset + R, inset + H - R, Math.PI / 2, Math.PI)
+  corner(inset + R, inset + R, Math.PI, (3 * Math.PI) / 2)
+  return `M ${pts[0]} L ${pts.slice(1).join(" L ")} Z`
+}
+
+function SquircleCard({
+  children,
+  className,
+  radius = 28,
+}: {
+  children: React.ReactNode
+  className?: string
+  radius?: number
+}) {
+  const cardRef = useRef<HTMLDivElement>(null)
+  const [geometry, setGeometry] = useState<{
+    width: number
+    height: number
+    clip: string
+    stroke: string
+  } | null>(null)
+
+  useEffect(() => {
+    const node = cardRef.current
+    if (!node) return undefined
+
+    const sync = () => {
+      const rect = node.getBoundingClientRect()
+      if (!rect.width || !rect.height) return
+      const clip = squirclePath(rect.width, rect.height, radius, 3.8, 18, 0)
+      const stroke = squirclePath(rect.width, rect.height, radius - 0.5, 3.8, 18, 0.5)
+      setGeometry({ width: rect.width, height: rect.height, clip, stroke })
+    }
+
+    sync()
+    if (typeof ResizeObserver === "undefined") return undefined
+    const observer = new ResizeObserver(sync)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [radius])
+
+  return (
+    <div className={cn("relative [filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.04))]", className)}>
+      <div
+        ref={cardRef}
+        className={cn(
+          "relative overflow-hidden bg-card text-card-foreground",
+          !geometry &&
+            "rounded-[26px] border border-[rgba(166,113,39,0.24)] dark:border-[rgba(217,155,67,0.32)]",
+        )}
+        style={
+          geometry
+            ? {
+                clipPath: `path('${geometry.clip}')`,
+                WebkitClipPath: `path('${geometry.clip}')`,
+              }
+            : undefined
+        }
+      >
+        {children}
+      </div>
+      {geometry && (
+        <svg
+          aria-hidden="true"
+          viewBox={`0 0 ${geometry.width} ${geometry.height}`}
+          className="pointer-events-none absolute inset-0 size-full overflow-visible"
+        >
+          <path
+            d={geometry.stroke}
+            fill="none"
+            strokeWidth={1}
+            className="stroke-[rgba(166,113,39,0.24)] dark:stroke-[rgba(217,155,67,0.32)]"
+          />
+        </svg>
+      )}
+    </div>
+  )
+}
+
+function formatCashYuan(value: string | number | null | undefined): string | undefined {
+  if (value === null || value === undefined || value === "") return undefined
+  const numeric = typeof value === "number" ? value : Number(value)
+  if (!Number.isFinite(numeric)) return undefined
+  const rounded = Math.round(numeric * 100) / 100
+  const normalized = Object.is(rounded, -0) ? 0 : rounded
+  return normalized.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+}
+
+function formatPointsWithCommas(value: string | number | null | undefined): string | undefined {
+  const raw = formatBalanceAsPoints(value)
+  if (raw === undefined) return undefined
+  const [intPart, decPart] = raw.split(".")
+  const sign = intPart!.startsWith("-") ? "-" : ""
+  const digits = sign ? intPart!.slice(1) : intPart!
+  const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",")
+  return decPart !== undefined ? `${sign}${grouped}.${decPart}` : `${sign}${grouped}`
+}
+
+function PointsRulesInfo() {
+  const [open, setOpen] = useState(false)
+  const pinnedRef = useRef(false)
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const clearCloseTimer = () => {
+    if (closeTimerRef.current !== null) {
+      clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+  }
+
+  useEffect(() => clearCloseTimer, [])
+
+  const handleHoverEnter = () => {
+    clearCloseTimer()
+    setOpen(true)
+  }
+
+  const handleHoverLeave = () => {
+    if (pinnedRef.current) return
+    clearCloseTimer()
+    closeTimerRef.current = setTimeout(() => {
+      if (!pinnedRef.current) {
+        setOpen(false)
+      }
+    }, 80)
+  }
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(nextOpen, details) => {
+        clearCloseTimer()
+        if (details.reason === "trigger-press") {
+          const nextPinned = !pinnedRef.current
+          pinnedRef.current = nextPinned
+          setOpen(nextPinned)
+          return
+        }
+        if (!nextOpen) {
+          pinnedRef.current = false
+          setOpen(false)
+          return
+        }
+        setOpen(nextOpen)
+      }}
+    >
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            aria-label={i18n.t("billing.account.rulesAriaLabel")}
+            onMouseEnter={handleHoverEnter}
+            onMouseLeave={handleHoverLeave}
+            className="inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full border border-muted-foreground bg-transparent p-0 text-[10px] leading-none font-semibold text-muted-foreground transition-colors hover:border-[#A67127] hover:bg-[rgba(166,113,39,0.10)] hover:text-[#A67127] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-expanded:border-[#A67127] aria-expanded:bg-[rgba(166,113,39,0.10)] aria-expanded:text-[#A67127] dark:hover:border-[#D99B43] dark:hover:bg-[rgba(217,155,67,0.16)] dark:hover:text-[#D99B43] dark:aria-expanded:border-[#D99B43] dark:aria-expanded:bg-[rgba(217,155,67,0.16)] dark:aria-expanded:text-[#D99B43]"
+          >
+            i
+          </button>
+        }
+      />
+      <PopoverContent
+        align="start"
+        side="bottom"
+        sideOffset={8}
+        onMouseEnter={handleHoverEnter}
+        onMouseLeave={handleHoverLeave}
+        className="w-[min(330px,calc(100vw-2rem))] gap-0 rounded-xl border border-border bg-popover px-3.5 py-3 text-xs leading-[1.55] text-popover-foreground shadow-[0_10px_28px_rgba(0,0,0,0.12),0_2px_6px_rgba(0,0,0,0.06)] ring-0"
+      >
+        <p className="mb-1.5 font-semibold text-popover-foreground">
+          {i18n.t("billing.account.rulesFormula")}
+        </p>
+        <ul className="m-0 list-disc space-y-1 pl-4 text-muted-foreground">
+          <li>{i18n.t("billing.account.rulesGiftComposition")}</li>
+          <li>{i18n.t("billing.account.rulesDeductionOrder")}</li>
+          <li>{i18n.t("billing.account.rulesRefundPolicy")}</li>
+        </ul>
+      </PopoverContent>
+    </Popover>
+  )
+}
 
 function ErrorText({ message }: { message: string | null }) {
   if (!message) return null
@@ -171,26 +374,136 @@ function AccountOverview({ session }: { session: BillingSession }) {
     meta: { errorDescription: i18n.t("account.logoutError") },
   })
 
+  const me = meQuery.data
+  const totalPoints = formatPointsWithCommas(me?.balance)
+  const cashBalance = me ? (me.cash_balance ?? me.balance) : undefined
+  const cashYuanText = formatCashYuan(cashBalance)
+  const cashPoints = formatPointsWithCommas(cashBalance)
+  const cashBalanceNum =
+    cashBalance !== undefined && cashBalance !== "" ? Number(cashBalance) : Number.NaN
+  const hasDebt = Boolean(me?.has_debt) || (Number.isFinite(cashBalanceNum) && cashBalanceNum < 0)
+  const giftBalance = me ? (me.gift_balance ?? 0) : undefined
+  const giftPoints = formatPointsWithCommas(giftBalance)
+  const giftExpiring30d = me?.gift_expiring_30d
+  const giftExpiring30dNum =
+    giftExpiring30d !== undefined && giftExpiring30d !== null && giftExpiring30d !== ""
+      ? Number(giftExpiring30d)
+      : 0
+  const expiringSoonPoints =
+    Number.isFinite(giftExpiring30dNum) && giftExpiring30dNum > 0
+      ? formatPointsWithCommas(giftExpiring30d)
+      : undefined
+  const showExpiringSoon =
+    !meQuery.isPending && expiringSoonPoints !== undefined && expiringSoonPoints !== "0"
+
   return (
-    <ConfigSection id="billing-account-overview" title={i18n.t("billing.account.title")}>
-      <div className="grid max-w-sm gap-2 text-sm">
-        <div className="flex justify-between gap-4">
-          <span className="text-muted-foreground">{i18n.t("billing.login.email")}</span>
-          <span>{meQuery.data?.email ?? session.email}</span>
+    <ConfigSection
+      id="billing-account-overview"
+      title={i18n.t("billing.account.title")}
+      titleClassName="hidden"
+      contentClassName="gap-4"
+    >
+      <SquircleCard className="max-w-2xl">
+        <div className="bg-[linear-gradient(135deg,rgba(166,113,39,0.10),transparent_65%)] px-6.5 pt-5.5 pb-4.5 dark:bg-[linear-gradient(135deg,rgba(217,155,67,0.16),transparent_65%)]">
+          <div className="flex min-h-[22px] items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
+            <span>{i18n.t("billing.account.totalBalance")}</span>
+            <PointsRulesInfo />
+            {!meQuery.isPending && hasDebt && (
+              <Badge variant="destructive" size="sm">
+                {i18n.t("billing.account.debtBadge")}
+              </Badge>
+            )}
+          </div>
+          <div className="mt-1.5 text-[38px] leading-[1.08] font-bold tracking-[-0.025em] text-card-foreground tabular-nums">
+            {meQuery.isPending ? "…" : (totalPoints ?? "—")}
+          </div>
+          <p
+            aria-hidden={!showExpiringSoon}
+            className={cn(
+              "mt-2 min-h-[18px] text-xs leading-[18px] font-medium text-amber-700 dark:text-amber-400",
+              !showExpiringSoon && "invisible",
+            )}
+          >
+            {showExpiringSoon ? (
+              <>
+                {i18n.t("billing.account.giftExpiringPrefix")}
+                <strong className="font-semibold tabular-nums">
+                  {i18n.t("billing.account.giftExpiringHighlight", [expiringSoonPoints])}
+                </strong>
+                {i18n.t("billing.account.giftExpiringSuffix")}
+              </>
+            ) : (
+              "\u00A0"
+            )}
+          </p>
         </div>
-        <div className="flex justify-between gap-4">
-          <span className="text-muted-foreground">{i18n.t("billing.account.balance")}</span>
-          <span className="font-medium">
-            {meQuery.isPending ? "…" : (meQuery.data?.balance ?? "—")}
-          </span>
+
+        <div className="grid grid-cols-1 gap-5 border-t border-border px-6.5 py-5 sm:grid-cols-3">
+          <div>
+            <div className="text-[13px] leading-[1.35] font-medium text-card-foreground/90">
+              {i18n.t("billing.account.cashBalance")}
+            </div>
+            <div className="mt-0.5 text-[11px] leading-[1.35] font-normal text-muted-foreground/85">
+              {i18n.t("billing.account.cashBalanceUnit")}
+            </div>
+            <div className="mt-2.5 text-[22px] leading-[1.15] font-semibold tracking-[-0.01em] text-card-foreground tabular-nums">
+              {meQuery.isPending ? "…" : (cashYuanText ?? "—")}
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[13px] leading-[1.35] font-medium text-card-foreground/90">
+              {i18n.t("billing.account.cashPoints")}
+            </div>
+            <div className="mt-0.5 text-[11px] leading-[1.35] font-normal text-muted-foreground/85">
+              {i18n.t("billing.account.cashPointsRate")}
+            </div>
+            <div className="mt-2.5 text-[22px] leading-[1.15] font-semibold tracking-[-0.01em] text-card-foreground tabular-nums">
+              {meQuery.isPending ? "…" : (cashPoints ?? "—")}
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[13px] leading-[1.35] font-medium text-card-foreground/90">
+              {i18n.t("billing.account.giftPoints")}
+            </div>
+            <div className="mt-0.5 text-[11px] leading-[1.35] font-normal text-muted-foreground/85">
+              {i18n.t("billing.account.giftPointsSub")}
+            </div>
+            <div className="mt-2.5 text-[22px] leading-[1.15] font-semibold tracking-[-0.01em] text-card-foreground tabular-nums">
+              {meQuery.isPending ? "…" : (giftPoints ?? "—")}
+            </div>
+          </div>
         </div>
-        <div className="flex justify-between gap-4">
-          <span className="text-muted-foreground">{i18n.t("billing.account.points")}</span>
-          <span className="font-medium">
-            {meQuery.isPending ? "…" : (formatBalanceAsPoints(meQuery.data?.balance) ?? "—")}
-          </span>
+
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-border px-6.5 py-3 text-xs">
+          <div className="min-w-0 truncate">
+            <span className="text-muted-foreground">{i18n.t("billing.account.emailPrefix")}</span>
+            <span className="font-medium text-card-foreground">{me?.email ?? session.email}</span>
+          </div>
+          <div className="inline-flex shrink-0 items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setNotice(null)
+                setChangingPassword(true)
+              }}
+            >
+              {i18n.t("billing.account.changePassword")}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={logout.isPending}
+              onClick={() => logout.mutate()}
+            >
+              {i18n.t("account.logout")}
+            </Button>
+          </div>
         </div>
-      </div>
+      </SquircleCard>
+
       {changingPassword ? (
         <ChangePasswordForm
           email={meQuery.data?.email ?? session.email}
@@ -205,23 +518,9 @@ function AccountOverview({ session }: { session: BillingSession }) {
           }}
         />
       ) : (
-        <div className="grid max-w-sm gap-3">
-          {notice && <p className="text-sm text-muted-foreground">{notice}</p>}
-          <p className="text-sm text-muted-foreground">{i18n.t("billing.account.rechargeGuide")}</p>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setNotice(null)
-                setChangingPassword(true)
-              }}
-            >
-              {i18n.t("billing.account.changePassword")}
-            </Button>
-            <Button variant="outline" disabled={logout.isPending} onClick={() => logout.mutate()}>
-              {i18n.t("account.logout")}
-            </Button>
-          </div>
+        <div className="grid max-w-2xl gap-2">
+          {notice && <p className="text-xs text-muted-foreground">{notice}</p>}
+          <p className="text-xs text-muted-foreground">{i18n.t("billing.account.rechargeGuide")}</p>
         </div>
       )}
     </ConfigSection>

@@ -34,6 +34,15 @@ export interface BillingHostedStatus {
  */
 export const BILLING_MODEL_REVISION = "billing-v1"
 
+export type BillingYuan = string | number
+
+export interface BillingActiveGift {
+  grant_id: string
+  amount: BillingYuan
+  remaining: BillingYuan
+  expires_at: string | null
+}
+
 export interface BillingRecentCall {
   id: number
   timestamp: string
@@ -43,6 +52,9 @@ export interface BillingRecentCall {
   cache_miss: number
   latency_ms: number
   cost: string
+  cash_cost?: BillingYuan
+  permanent_gift_cost?: BillingYuan
+  expiring_gift_cost?: BillingYuan
   error: string | null
 }
 
@@ -51,7 +63,19 @@ export interface BillingMe {
   email: string
   display_name: string | null
   email_verified: boolean
+  /** 总余额（元）= 用户充值余额 + 赠送余额（含永久与限时未过期），可能为负 */
   balance: string
+  /** 用户充值余额（元），不含赠送；可能为负 */
+  cash_balance?: BillingYuan
+  /** 是否欠费（cash_balance < 0） */
+  has_debt?: boolean
+  /** 赠送总余额（元）= 永久 + 限时未过期 */
+  gift_balance?: BillingYuan
+  permanent_gift_balance?: BillingYuan
+  expiring_gift_balance?: BillingYuan
+  /** 30 日内即将过期的限时赠送余额（元） */
+  gift_expiring_30d?: BillingYuan
+  active_gifts?: BillingActiveGift[]
   total_recharged: string
   total_spent: string
   total_tokens: number

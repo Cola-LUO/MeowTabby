@@ -226,6 +226,79 @@ describe("includeSelectors whitelist", () => {
     expect(document.querySelector("#issue-title")!.hasAttribute(PARAGRAPH_ATTRIBUTE)).toBe(true)
   })
 
+  it("labels GitHub header, nav, and sidebar in both all and main ranges while keeping file tree and diffs blocked", () => {
+    setUrl("https://github.com/owner/repo")
+
+    for (const range of ["all", "main"] as const) {
+      document.body.innerHTML = `
+        <header aria-label="Global navigation menu">
+          <div class="AppHeader">
+            <a href="/owner/repo" data-hovercard-type="repository" id="header-repo-link">owner/repo</a>
+            <span id="header-nav-label">Dashboard</span>
+          </div>
+        </header>
+        <div id="repository-container-header">
+          <a data-hovercard-type="organization" href="/owner" id="repo-header-owner">owner</a>
+          <nav aria-label="Repository">
+            <a href="/owner/repo/issues" id="repo-nav-issues">Issues</a>
+          </nav>
+        </div>
+        <div class="Layout-sidebar">
+          <div class="BorderGrid-cell">
+            <a role="link" href="https://example.com" id="sidebar-homepage">example.com</a>
+            <a class="topic-tag-link" href="/topics/ts" id="sidebar-topic">typescript</a>
+            <a data-hovercard-type="user" href="/alice" id="sidebar-user">alice</a>
+          </div>
+        </div>
+        <div data-position="end">
+          <div data-component="SplitPageLayout.Pane">
+            <a data-hovercard-type="user" href="/bob" id="pane-user">bob</a>
+            <p id="pane-text">No assignee</p>
+          </div>
+        </div>
+        <div aria-labelledby="folders-and-files">
+          <a href="/owner/repo/blob/main/README.md" id="tree-file">README.md</a>
+        </div>
+        <table class="diff-table">
+          <tbody>
+            <tr><td id="diff-cell">const x = 1</td></tr>
+          </tbody>
+        </table>
+      `
+
+      const config = structuredClone(DEFAULT_CONFIG)
+      config.pageTranslation.page.range = range
+      walkAndLabelElement(document.body, `w-${range}`, config)
+
+      for (const id of [
+        "header-repo-link",
+        "header-nav-label",
+        "repo-header-owner",
+        "repo-nav-issues",
+        "sidebar-homepage",
+        "sidebar-topic",
+        "sidebar-user",
+        "pane-user",
+        "pane-text",
+      ]) {
+        expect(
+          document.getElementById(id)!.hasAttribute(PARAGRAPH_ATTRIBUTE),
+          `${range}:${id}`,
+        ).toBe(true)
+      }
+
+      for (const id of ["tree-file", "diff-cell"]) {
+        expect(document.getElementById(id)!.hasAttribute(WALKED_ATTRIBUTE), `${range}:${id}`).toBe(
+          false,
+        )
+        expect(
+          document.getElementById(id)!.hasAttribute(PARAGRAPH_ATTRIBUTE),
+          `${range}:${id}`,
+        ).toBe(false)
+      }
+    }
+  })
+
   // Markup trimmed from lowendtalk.com (Vanilla Forums): the category list,
   // a search result, a comment and the sidebar. The built-in rule used to
   // whitelist headings, post bodies, the sidebar and discussion-list meta, so
