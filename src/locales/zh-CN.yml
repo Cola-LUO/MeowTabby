@@ -18,6 +18,24 @@ billing:
     description: 登录、注册并管理翻译余额
     balance: 余额（元）
     points: 译点（1元=100译点）
+    totalBalance: 可用译点
+    debtBadge: 有欠费
+    cashBalance: 用户充值余额
+    cashBalanceUnit: 元 / ¥
+    cashPoints: 用户充值译点
+    cashPointsRate: 1元=100译点
+    giftPoints: 赠送译点
+    giftPointsSub: 合计
+    emailPrefix: 用户邮箱：
+    giftExpiringSoon: 其中：$1译点30日内即将过期
+    giftExpiringPrefix: 其中：
+    giftExpiringHighlight: $1 译点
+    giftExpiringSuffix: 将在 30 日内过期，消费时优先抵扣
+    rulesAriaLabel: 可用译点计算规则
+    rulesFormula: 可用译点 = 用户充值译点 + 赠送译点
+    rulesGiftComposition: 赠送译点包含永久有效与有使用期限两部分
+    rulesDeductionOrder: 扣费顺序：有期限（最早到期优先）→ 永久赠送 → 用户充值
+    rulesRefundPolicy: 充值余额可申请退款，赠送译点不可退款或提现
     pointsValue: $1 译点
     recharge: 充值
     rechargeGuide: 请联系管理员 luofchn@outlook.com 为你的账户充值，后续版本将支持自助支付。

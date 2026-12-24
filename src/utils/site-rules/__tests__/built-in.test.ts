@@ -760,4 +760,58 @@ describe("built-in site rules", () => {
     expect(ubuntu.matchedRuleIds).toContain("ubuntu")
     expect(ubuntu.includeSelector).toBe("#manpage-content")
   })
+
+  it("includes GitHub header and sidebar while keeping file tree and diffs excluded", () => {
+    const repoResolved = resolveSiteRule(
+      "https://github.com/owner/repo",
+      BUILT_IN_SITE_RULES,
+      [],
+      [],
+    )
+
+    expect(repoResolved.matchedRuleIds).toContain("github")
+    expect(repoResolved.matchedRuleIds).toContain("readfrog-github")
+
+    expect(repoResolved.excludeSelector).toContain("table.diff-table")
+    expect(repoResolved.excludeSelector).toContain('[aria-labelledby="folders-and-files"] *')
+    expect(repoResolved.excludeSelector).not.toContain("header *")
+    expect(repoResolved.excludeSelector).not.toContain("#repository-container-header *")
+    expect(repoResolved.excludeSelector).not.toContain(".BorderGrid-cell a[role='link']")
+    expect(repoResolved.excludeSelector).not.toContain(".BorderGrid-cell .topic-tag-link")
+
+    expect(repoResolved.includeSelector).toContain('header[aria-label="Global navigation menu"]')
+    expect(repoResolved.includeSelector).toContain(
+      'header[aria-label="Global navigation menu"] a[data-hovercard-type]',
+    )
+    expect(repoResolved.includeSelector).toContain(".AppHeader")
+    expect(repoResolved.includeSelector).toContain(".AppHeader a[data-hovercard-type]")
+    expect(repoResolved.includeSelector).toContain(
+      "#repository-container-header a[data-hovercard-type]",
+    )
+    expect(repoResolved.includeSelector).toContain('nav[aria-label="Repository"]')
+    expect(repoResolved.includeSelector).toContain(
+      '[data-position="end"] [data-component="SplitPageLayout.Pane"]',
+    )
+    expect(repoResolved.includeSelector).toContain(
+      '[data-position="end"] [data-component="SplitPageLayout.Pane"] a[data-hovercard-type]',
+    )
+    expect(repoResolved.includeSelector).toContain(".Layout-sidebar")
+    expect(repoResolved.includeSelector).toContain(".Layout-sidebar a[data-hovercard-type]")
+
+    expect(repoResolved.mainContentIgnoreTags).not.toBeNull()
+    expect(repoResolved.mainContentIgnoreTags!.has("HEADER")).toBe(false)
+    expect(repoResolved.mainContentIgnoreTags!.has("NAV")).toBe(false)
+    expect(repoResolved.mainContentIgnoreTags!.has("FOOTER")).toBe(true)
+    expect(repoResolved.mainContentIgnoreTags!.has("NOSCRIPT")).toBe(true)
+
+    const excludedPathResolved = resolveSiteRule(
+      "https://github.com/settings/profile",
+      BUILT_IN_SITE_RULES,
+      [],
+      [],
+    )
+    expect(excludedPathResolved.includeSelector).toBeNull()
+    expect(excludedPathResolved.excludeSelector).not.toContain("header *")
+    expect(excludedPathResolved.excludeSelector).not.toContain("#repository-container-header *")
+  })
 })

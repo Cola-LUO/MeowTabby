@@ -617,7 +617,17 @@
       "[class*='IssueIndexPage-module__middlePaneGrid'] div[class='p-4 text-center rounded-2 border color-border-muted']",
       "[class*='ModelsPlaygroundRoute-module__playgroundContainer']",
       "article [class='f6 color-fg-muted mt-1']",
-      ".repos-list-description"
+      ".repos-list-description",
+      "header[aria-label=\"Global navigation menu\"]",
+      "header[aria-label=\"Global navigation menu\"] a[data-hovercard-type]",
+      ".AppHeader",
+      ".AppHeader a[data-hovercard-type]",
+      "#repository-container-header a[data-hovercard-type]",
+      "nav[aria-label=\"Repository\"]",
+      "[data-position=\"end\"] [data-component=\"SplitPageLayout.Pane\"]",
+      "[data-position=\"end\"] [data-component=\"SplitPageLayout.Pane\"] a[data-hovercard-type]",
+      ".Layout-sidebar",
+      ".Layout-sidebar a[data-hovercard-type]"
     ],
     "forceInlineStyleSelectors": ["g-emoji", "a.anchor"],
     "injectedCss": ".TimelineItem-body .Link--primary { -webkit-line-clamp: unset; }",
@@ -638,8 +648,6 @@
       ".markdown-body h3",
       "div.vcard-names-container",
       "div.js-disable-context-menu",
-      ".BorderGrid-cell a[role='link']",
-      ".BorderGrid-cell .topic-tag-link",
       "table[class*='Table-module__Box']",
       ".author,.assignee",
       ".blob-code",
@@ -666,7 +674,8 @@
       "#memex-project-view-root [class*=table-row__StyledTableRow-sc],#memex-project-view-root [class*=base-cell-module__Box] {height:unset!important;}",
       "[class*='GridCard-module__description'] {-webkit-line-clamp: unset;}",
       ".repos-list-description:has(.read-frog-translated-content-wrapper) [class*='prc-Truncate-Truncate'] {white-space: normal!important;overflow: visible!important;}"
-    ]
+    ],
+    "mainContentIgnoreTags.remove": ["HEADER", "NAV"]
   },
   {
     "id": "github-blog",
@@ -4478,12 +4487,10 @@
   },
   {
     "id": "readfrog-github",
-    "description": "Skip GitHub file tree, headers, and diffs (#1174); force block layout for task lists (#867)",
+    "description": "Skip GitHub file tree and diffs (#1174); force block layout for task lists (#867)",
     "matches": "github.com",
     "excludeSelectors": [
       "[aria-labelledby=\"folders-and-files\"] *",
-      "header *",
-      "#repository-container-header *",
       "[class*=\"OverviewContent-module__Box_1--\"] *",
       "table.diff-table"
     ],

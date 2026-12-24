@@ -18,6 +18,24 @@ billing:
     description: Log in, register, and manage your translation balance
     balance: Số dư (CNY)
     points: Points (¥1 = 100 pts)
+    totalBalance: Available Points
+    debtBadge: Overdue
+    cashBalance: User Recharge Balance
+    cashBalanceUnit: CNY / ¥
+    cashPoints: User Recharge Points
+    cashPointsRate: 1 CNY = 100 points
+    giftPoints: Gift Points
+    giftPointsSub: Total
+    emailPrefix: "Email: "
+    giftExpiringSoon: "Includes: $1 pts expiring within 30 days"
+    giftExpiringPrefix: "Includes "
+    giftExpiringHighlight: $1 pts
+    giftExpiringSuffix: " expiring within 30 days, used first"
+    rulesAriaLabel: How available points are calculated
+    rulesFormula: Available Points = User Recharge Points + Gift Points
+    rulesGiftComposition: Gift points include both permanent and expiring grants
+    rulesDeductionOrder: "Deduction order: expiring (soonest first) → permanent gift → user recharge"
+    rulesRefundPolicy: Recharge balance is refundable; gift points are non-refundable and cannot be withdrawn
     pointsValue: $1 pts
     recharge: Recharge
     rechargeGuide: To recharge your account, please contact the administrator. Self-service payment will be available in a future release.
